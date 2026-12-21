@@ -19,6 +19,8 @@ Details that make it reliable:
 
 **What the shooter sees:** a hit marker on a hit, red on the kill, and nothing else. A miss shows nothing on screen (sometimes a ricochet sound). A shot at a player who is down or just respawned doesn't count, so it gets no marker either.
 
+**What you see when you're shot:** the whole screen turns red at once, clears enough to aim within 150 ms, and is back to normal in under a second. Headshots, grenades and big guns are stronger and last longer. At 30 HP or less the edges pulse red until you respawn, and the elimination screen stays red. Fast guns hold the red instead of blinking, so it never flashes more than three times a second (faster flashing can trigger seizures). With reduced motion on, it's one even tint. The numbers are in `src/game/hurt.ts`.
+
 **Server rules:** the database (`database.rules.json`) accepts a hit only if the game is live, both players are alive, the shooter isn't the target, the damage is exactly the shooter's gun damage (or exactly double for a headshot), that gun's cooldown has passed and spawn protection is over. Each player's gun must match the table in `src/game/guns.ts` and can't change while a game is live. A hit is one atomic write, so it can never apply twice.
 
 The rules file is generated. `scripts/build-rules.mjs` builds it from named pieces and the numbers in `src/game/guns.ts`, `rules.ts`, `flash.ts` and `grenade.ts`, so a change to a gun or the grenade can't leave the rules behind. After changing any of those, run `npm run rules`. A unit test fails if the checked-in file doesn't match what the script writes.
@@ -48,7 +50,7 @@ Server rules hold it to the same limits as a shot. A catch is accepted only if t
 The **Grenade** button sits beside Flash (or the G key). It lights up red when someone is in view within 12 m.
 
 - **You:** you pull the pin and throw. It tumbles into the view, lands, blinks through its fuse and blows up orange **1.5 s** after the throw. The AI checks your camera at that moment: if the other player is still in view within 12 m, they take **60 damage within 5 m, 35 up to 12 m**. You see the hit marker (red on a kill), and a grenade kill sends a kill cam too. Headshots don't apply.
-- **Them:** the moment you throw, their phone beeps 7 times, faster and faster, with a blinking GRENADE warning. They can't tell whether it's coming at them, so they move out of your view. If it catches them: a close explosion, the screen shakes, the red flash, and *"Grenade from Ann. 4 m"*. If it misses, they hear it go off nearby.
+- **Them:** the moment you throw, their phone beeps 7 times, faster and faster, with a blinking GRENADE warning. They can't tell whether it's coming at them, so they move out of your view. If it catches them: a close explosion, the screen shakes and turns red, and *"Grenade from Ann. 4 m"*. If it misses, they hear it go off nearby.
 - **Recharge:** 25 s after every throw, hit or miss. The button counts down.
 
 Server rules: the throw stamps the time (the recharge, and the other phone's warning). A grenade hit is accepted only from 1 s to 4 s after your last throw, with the damage matching the distance (60 up to 5 m, 35 up to 12 m, refused beyond), on a live, alive, unprotected opponent. It marks that throw as used in the same write, so one grenade can hit only once, and it doesn't touch your gun's cooldown. `src/game/grenade.ts` has the numbers.
@@ -177,7 +179,7 @@ npm run test:sounds # renders every sound and checks it (no emulators needed)
 
 The E2E test runs a dev build with `?testdetector=1`, which swaps the AI for a stand-in that treats a magenta rectangle as a person. This test switch only exists in dev builds. Ann's fake camera films the rectangle and Bob's films an empty room. For the headshot match, a third feed films the rectangle further back and lower, so the crosshair is on its head.
 
-It checks a full game. A third player is turned away, and Bob picks the shotgun in the Armory, which Ann then sees next to his name. Ann's crosshair locks on and Bob's doesn't, and Bob's shot at an empty room misses with nothing on screen, but both phones hear his shotgun. Bob's flashbang at the empty room catches nobody and starts recharging, while Ann hears it go off. Ann's Flash button lights up with Bob in view, and her flashbang turns Bob's screen white ("Flashed by Ann") with the bang beside him; the white fades and wears off, and he loses no health. Ann's gun recoils and fires a tracer, and each phone plays the right sounds: its own shots, the other player's shots, the hits, the kill and the elimination. Ann's four pistol hits drop Bob's health step by step while Ann sees only hit markers (red on the kill), Bob sees "Hit by Ann's Blip" and then the kill cam, and he can't be hit while down. After that: respawn, spawn protection, a correct scoreboard, and Play again. In a second round Ann switches to the SMG and holds Fire: it fires automatically, and its eight hits go through the database and take Bob out.
+It checks a full game. A third player is turned away, and Bob picks the shotgun in the Armory, which Ann then sees next to his name. Ann's crosshair locks on and Bob's doesn't, and Bob's shot at an empty room misses with nothing on screen, but both phones hear his shotgun. Bob's flashbang at the empty room catches nobody and starts recharging, while Ann hears it go off. Ann's Flash button lights up with Bob in view, and her flashbang turns Bob's screen white ("Flashed by Ann") with the bang beside him; the white fades and wears off, and he loses no health. Ann's gun recoils and fires a tracer, and each phone plays the right sounds: its own shots, the other player's shots, the hits, the kill and the elimination. Ann's four pistol hits drop Bob's health step by step while Ann sees only hit markers (red on the kill), Bob's screen turns red and clears, he sees "Hit by Ann's Blip", his screen edges turn red at 25 HP, then he gets the kill cam, and he can't be hit while down. After that: respawn, spawn protection, a correct scoreboard, and Play again. In a second round Ann switches to the SMG and holds Fire: it fires automatically, and its eight hits go through the database and take Bob out, holding his screen red without strobing.
 
 Then grenades. Bob respawns and throws one at the empty room: Ann gets the warning and hears the fuse and the blast, loses no health, and Bob's grenade starts recharging. Ann's Grenade button lights up with Bob in range, and her grenade warns Bob first, then lands over a second later and takes 60 ("Grenade from Ann. 4 m"), with the right sounds on both phones. The scoreboard records the grenade apart from the 8 gun hits, names Ann's longest hit and gun in the highlights, and shows Ann her last kill (and Bob, with none, nothing).
 
@@ -199,6 +201,7 @@ The rules and E2E tests need Java (`brew install openjdk`). If `npm run phones` 
 8. **Flashbang:** throw one with the other player at the edge of the view, and one from beyond 15 m. Check the white feels long enough to matter but not unfair, and the ringing isn't too loud.
 9. **Headshots:** in Practice with Boxes on, aim at a friend's head at 3 m, 10 m and 20 m. Check that HEAD shows when the crosshair is on their head, and not on their neck or shoulders.
 10. **Grenades:** throw one at a friend who is ready for it. Check they can get out of view on the warning if they move straight away, and can't if they don't. Check 60 up close and 35 from about 8 m.
+11. **Red screen:** get shot by the pistol, then the SMG. It should be impossible to miss, but you should still be able to shoot back. If it's too much or too little, change `peak` and `settle` in `src/game/hurt.ts`.
 
 If moving shots miss too often, widen the lag window in `src/game/constants.ts`. If shots beside people count, lower `HIT_WIDTH` in `src/game/personHit.ts`. If headshots land on necks, lower `HEAD.top` there. If the grenade is too easy or too hard to escape, change `GRENADE.fuseMs` in `src/game/grenade.ts` (then `npm run rules`).
 
@@ -212,6 +215,7 @@ src/
   game/fire.ts              one shot, flashbang or grenade blast: kill cam grab, press-frame check, lag window
   game/flash.ts             the flashbang: range, recharge, how long the white lasts (written into database.rules.json)
   game/grenade.ts           the frag grenade: fuse, damage by distance, recharge, the fuse beeps (written into database.rules.json)
+  game/hurt.ts              the red screen when you're shot: how strong, how long, and the limit on flashing (pure, unit tested)
   game/score.ts             the scoreboard and the match highlights (pure, unit tested)
   game/guns.ts              the six guns: damage, firing, magazine, reload, range, sound (written into database.rules.json)
   game/rules.ts             health, headshot damage, respawn and protection (written into database.rules.json)
@@ -223,6 +227,7 @@ src/
   ui/Gun.tsx                the gun in your hand: recoil, action, muzzle flash, casing, tracer, reload
   ui/throwables.tsx         what you throw: the shared recharge, button and throw; the grenade's icon and the warning
   ui/flashbang.tsx          the Flash button, the throw, and the white screen
+  ui/hurt.tsx               the red screen and the low health edges
   ui/lastKill.ts            your last kill cam photo, kept on the phone for the scoreboard
   ui/GunPreview.tsx         a gun side-on, for the Armory, home screen and lobby
   ui/Arcade.tsx             the home screen's cabinet art: the demo match and the control deck

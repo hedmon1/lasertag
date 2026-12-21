@@ -888,14 +888,21 @@ table.score tr.me td { color: var(--lime); }
   to { stroke-dashoffset: -84; opacity: 0.5; }
 }
 
-.flash {
+/* You were shot: the whole view goes red. ui/hurt.tsx sets the opacity (game/hurt.ts has the curve). */
+.hurt-red { position: absolute; inset: 0; pointer-events: none; background: #ff1a2b; }
+/* Low health: chunky red edges, pulsing slowly until you respawn. */
+.low-health {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 35%, rgba(255, 77, 77, 0.6));
-  animation: fade 450ms steps(4) forwards;
+  box-shadow:
+    inset 0 0 0 8px rgba(255, 26, 43, 0.8),
+    inset 0 0 0 18px rgba(255, 26, 43, 0.45),
+    inset 0 0 0 32px rgba(255, 26, 43, 0.28);
+  animation: low-health 1.6s steps(6) infinite alternate;
 }
 @keyframes fade { from { opacity: 1; } to { opacity: 0; } }
+@keyframes low-health { from { opacity: 1; } to { opacity: 0.35; } }
 
 .cover {
   position: absolute;
@@ -912,7 +919,10 @@ table.score tr.me td { color: var(--lime); }
 }
 .cover .big { font: 88px/1 var(--pixel); color: var(--lime); text-shadow: 6px 6px 0 var(--ink); padding-left: 6px; }
 .cover .title { font: 18px/1.5 var(--pixel); text-transform: uppercase; text-shadow: 3px 3px 0 var(--ink); max-width: 340px; }
-.cover .title.danger { color: var(--red); }
+/* Eliminated: the red of the last hit stays, darkening so the text reads. */
+.cover.down { background: rgba(74, 6, 22, 0.94); animation: down 700ms steps(6); }
+.cover.down .killcam { box-shadow: 6px 6px 0 var(--ink); }
+@keyframes down { from { background: rgba(255, 26, 43, 0.96); } to { background: rgba(74, 6, 22, 0.94); } }
 .kicker { font: 11px/1.4 var(--pixel); text-transform: uppercase; color: var(--yellow); }
 .killcam {
   width: min(70vw, 300px);
@@ -1045,6 +1055,6 @@ table.score tr.me td { color: var(--lime); }
 
 @media (prefers-reduced-motion: reduce) {
   .thrown { display: none; }
-  .stage { animation: none !important; }
+  .stage, .low-health, .cover.down { animation: none !important; }
   .gun *, .gun-preview, .preview-flash, .tracer, .stars, .grid-floor, .crt-beam, .bulbs, .attract, .attract *, .deck *, .ticker-track, .blink-dot { animation: none !important; }
 }

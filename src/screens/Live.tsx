@@ -11,6 +11,7 @@ import { aimedAtPerson, personInView, type AimLock } from '../game/personHit.ts'
 import { FLASH, FLASH_TOTAL_MS } from '../game/flash.ts';
 import { GRENADE } from '../game/grenade.ts';
 import { canRespawn, isProtected, respawnAt, type Life } from '../game/rules.ts';
+import { HURT, isHeavy } from '../game/hurt.ts';
 import { gun as gunById, gunDoc } from '../game/guns.ts';
 import { killFeed, scoreboard } from '../game/score.ts';
 import { CameraView, useCameraRig, useScope } from '../ui/CameraView.tsx';
@@ -22,6 +23,7 @@ import { go } from '../ui/router.ts';
 import { AimTag, Crosshair, HitMarker, useDetectorState, formatClock } from '../ui/hud.tsx';
 import { FlashButton, ThrownFlashbang, Whiteout, useFlashbang } from '../ui/flashbang.tsx';
 import { GrenadeButton, GrenadeWarning, ThrownGrenade, useGrenade } from '../ui/throwables.tsx';
+import { HurtScreen, useHurt } from '../ui/hurt.tsx';
 import { keepLastKill, roundKey } from '../ui/lastKill.ts';
 
 /** What a shot was fired with, for the messages: the gun's name, or Grenade. */
@@ -63,7 +65,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
   const [inBlastRange, setInBlastRange] = useState(false);
   const [shake, setShake] = useState(0);
   const [marker, setMarker] = useState<{ key: number; kill: boolean; head?: boolean } | null>(null);
-  const [flashKey, setFlashKey] = useState(0);
+  const hurtScreen = useHurt();
   const [hurt, setHurt] = useState<{ shotId: string; key: number } | null>(null);
 
   const players = useRef(g.players);
@@ -299,7 +301,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
     prevLife.current = l;
     if (!prev || l.seq <= prev.seq) return;
     if (l.shot && l.hp < prev.hp) {
-      setFlashKey((k) => k + 1);
+      hurtScreen.hit(isHeavy(prev.hp - l.hp, oppGun.damage));
       setHurt({ shotId: l.shot, key: Date.now() });
       hurtSound(l.shot, l.alive);
     } else if (l.alive && !prev.alive) {
@@ -349,7 +351,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
 
   return (
     <CameraView videoRef={videoRef} rig={rig} viewZoom={scope.viewZoom} frameZoom={scope.frameZoom} overlay={overlay} shake={shake}>
-      {flashKey > 0 && <div key={flashKey} className="flash" />}
+      <HurtScreen hurt={hurtScreen} hp={hp} alive={!!me?.life.alive} />
       <div className="hud">
         <div className="hud-top">
           <button className="hud-chip" onClick={() => setMenu(true)} aria-label="Menu"><Menu /></button>
@@ -358,7 +360,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
               <span>HP</span>
               <span className="num">{hp}</span>
             </div>
-            <div className="hp-bar"><div className={`hp-fill${hp <= 25 ? ' low' : ''}`} style={{ width: `${hp}%` }} /></div>
+            <div className="hp-bar"><div className={`hp-fill${hp <= HURT.lowHp ? ' low' : ''}`} style={{ width: `${hp}%` }} /></div>
           </div>
           <div className="spacer" />
           <div className="hud-chip num" aria-label="Time left">{formatClock(remaining)}</div>
@@ -438,8 +440,8 @@ export function Live({ code, g }: { code: string; g: GameView }) {
       )}
 
       {started && me && !me.life.alive && (
-        <div className="cover" data-testid="eliminated">
-          <div className="title danger">Eliminated{killer ? ` by ${killer}` : ''}</div>
+        <div className="cover down" data-testid="eliminated">
+          <div className="title">Eliminated{killer ? ` by ${killer}` : ''}</div>
           {killcam ? <img className="killcam" src={killcam} alt="The shot that eliminated you" /> : <div className="killcam killcam-empty">Loading the shot…</div>}
           {deathLine && <div className="small muted">{deathLine}</div>}
           <div className="kicker num">Back in {Math.max(0, Math.ceil((respawnAt(me.life, rules) - now) / 1000))} s</div>
