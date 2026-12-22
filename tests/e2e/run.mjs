@@ -10,12 +10,13 @@
 //   respawns and throws a grenade at an empty room (Ann gets the warning, nothing else); Ann
 //   throws one at Bob, who gets the warning, then takes 60. The scoreboard shows it.
 //   A second match with fresh players: Ann's camera films Bob further back with the crosshair on
-//   his head, and two pistol headshots take him out.
+//   his head, and two pistol headshots take him out. They finish it with both phones sideways.
 //
-//   In a third game, every menu is checked at six screen sizes (screens.mjs).
+//   In a third game, every menu and the match screen are checked at six screen sizes, and in a
+//   fourth, Practice and the Range test, with both Fire buttons (screens.mjs).
 //
 // The games share nothing, so they run at the same time; each prints its own report. To run only
-// some of them: E2E=screens npm run test:e2e (or main, headshots; commas for several).
+// some of them: E2E=screens npm run test:e2e (or main, headshots, practice; commas for several).
 //
 // Run with `npm run test:e2e` (starts the Auth and Database emulators around this script).
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -25,7 +26,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { makeVideo } from './make-video.mjs';
-import { misfits, screensMatch, scoreboardParts } from './screens.mjs';
+import { misfits, practiceMatch, screensMatch, scoreboardParts } from './screens.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '../..');
@@ -205,6 +206,7 @@ async function main() {
       ['main', personVideo, emptyVideo, mainMatch],
       ['headshots', headVideo, emptyVideo, headshotMatch],
       ['screens', emptyVideo, emptyVideo, (A, B) => screensMatch(A, B, { app: APP, check, say })],
+      ['practice', personVideo, emptyVideo, (A, B) => practiceMatch(A, B, { app: APP, check, say })],
     ];
     await Promise.all(games.filter(([name]) => !only || only.includes(name)).map((m) => match(...m)));
   } finally {
@@ -530,8 +532,14 @@ async function headshotMatch(A2, B2) {
   check((await A2.locator('.hitmarker').getAttribute('data-head')) === 'true', "Ann's hit marker shows the headshot crown");
   await A2.screenshot({ path: join(out, 'ann-headshot.png') });
   await A2.waitForTimeout(600);
-  await fire2.dispatchEvent('pointerdown');
+  // Ann turns her phone too, and takes the second shot with her left thumb.
+  await A2.setViewportSize({ width: 844, height: 390 });
+  await A2.getByTestId('fire-left').click();
   await B2.getByTestId('eliminated').waitFor({ timeout: 8000 });
+  await A2.locator('.feed-line').filter({ hasText: 'Ann eliminated Bob' }).waitFor({ timeout: 5000 });
+  const sideScore = (await A2.getByTestId('score').innerText()).replace(/\s+/g, ' ');
+  check(/^You 1 \d+:\d\d 0 Bob$/.test(sideScore), `Sideways, Ann's left Fire button gets the kill, and the score reads "${sideScore}"`);
+  await A2.screenshot({ path: join(out, 'ann-sideways-kill.png') });
   const elim2 = await B2.getByTestId('eliminated').textContent();
   await B2.locator('img.killcam').waitFor({ timeout: 8000 });
   const downFits = await B2.getByTestId('eliminated').evaluate((c) => [...c.children].every((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }));

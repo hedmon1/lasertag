@@ -52,12 +52,13 @@ function model(id: GunId): GunModel {
 
 const px = (n: number) => `${n.toFixed(1)}px`;
 
-// Sized against a 390 px wide phone, so the barrel lines up with the crosshair on phones.
+// `--gun-w` is its share of a 390 px wide phone, so the barrel lines up with the crosshair on
+// phones (theme.css sizes it).
 function style(g: GunSpec, m: GunModel): CSSProperties {
   const [kx, ky, kr, kms] = FEEL[g.id].kick;
   const [delay, ms] = CYCLE[g.sound.action];
   return {
-    width: `min(${((m.width / FRAME.w) * 100).toFixed(2)}vw, ${Math.round(m.width * 1.2)}px)`,
+    '--gun-w': (m.width / FRAME.w).toFixed(4),
     '--travel-x': px(m.travel[0]),
     '--travel-y': px(m.travel[1]),
     '--pivot': `${px(m.pivot[0])} ${px(m.pivot[1])}`,

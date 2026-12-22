@@ -20,9 +20,10 @@ const MIN_TAP = 40;
 
 /**
  * What is wrong with this screen at every size, as text ([] when it fits). `parts` maps a name to
- * a locator. A name ending in "*" only has to be visible (it isn't a button).
+ * a locator. A name ending in "*" only has to be visible (it isn't a button). With `hud`, it also
+ * checks that the middle of the view is clear and nothing sits on top of anything else.
  */
-export async function misfits(page, screen, parts, { shots = true } = {}) {
+export async function misfits(page, screen, parts, { shots = true, hud = false } = {}) {
   const before = page.viewportSize();
   const problems = [];
   for (const { w, h, safe } of SIZES) {
@@ -42,22 +43,49 @@ export async function misfits(page, screen, parts, { shots = true } = {}) {
         if (b.left < l - 0.5 || b.top < t - 0.5 || b.right > w - r + 0.5 || b.bottom > h - bt + 0.5) {
           return `is off screen (${[b.left, b.top, b.right, b.bottom].map(Math.round).join(', ')})`;
         }
-        for (const [x, y] of [[0.5, 0.5], [0.08, 0.15], [0.92, 0.15], [0.08, 0.85], [0.92, 0.85]]) {
+        // A readout that lets taps through can't be probed this way (`hud` checks what overlaps it).
+        const probes = getComputedStyle(el).pointerEvents === 'none' ? [] : [[0.5, 0.5], [0.08, 0.15], [0.92, 0.15], [0.08, 0.85], [0.92, 0.85]];
+        for (const [x, y] of probes) {
           const hit = document.elementFromPoint(b.left + b.width * x, b.top + b.height * y);
           if (!hit || !(el.contains(hit) || hit.contains(el))) return `is covered by ${hit?.className || hit?.tagName}`;
         }
         if (tap && Math.min(b.width, b.height) < tap) return `is too small to tap (${Math.round(b.width)}x${Math.round(b.height)})`;
-        if (el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).overflow === 'visible' && el.tagName !== 'INPUT') return 'has text running out of it';
+        const inside = document.createRange();
+        inside.selectNodeContents(el);
+        const c = inside.getBoundingClientRect();
+        if ((c.right > b.right + 2 || c.left < b.left - 2) && getComputedStyle(el).overflow === 'visible' && el.tagName !== 'INPUT') return 'has text running out of it';
         return null;
       }, { w, h, safe, tap: name.endsWith('*') ? 0 : MIN_TAP }, { timeout: 3000 }).catch((e) => `is missing (${e.message.split('\n')[0]})`);
       if (p) problems.push(`${at}: ${name.replace('*', '')} ${p}`);
     }
     const wide = await page.evaluate(() => Math.max(document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.page')].map((e) => e.scrollWidth - e.clientWidth)));
     if (wide > 0) problems.push(`${at}: the page scrolls sideways by ${wide} px`);
+    if (hud) problems.push(...(await page.evaluate(hudClashes)).map((p) => `${at}: ${p}`));
     if (shots) await page.screenshot({ path: join(out, `${screen}-${at}.png`) });
   }
   await page.evaluate(() => document.documentElement.removeAttribute('style'));
   await page.setViewportSize(before);
+  return problems;
+}
+
+/** In the page: what gets in the way of aiming, or lands on a button or a readout. */
+function hudClashes() {
+  const all = (sel) => [...document.querySelectorAll(sel)].map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.width && r.height);
+  const name = ({ el }) => (el.getAttribute('aria-label') ?? el.innerText).replace(/\s+/g, ' ').trim() || el.className;
+  const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  const fixed = all('.hud-chip, .hud-btn, .fire'); // buttons and readouts
+  const notes = all('.feed-line, .toast, .grenade-warning, .aim-name, .stats'); // come and go
+  const gun = all('.gun-body polygon');
+  const problems = [];
+  const [aim] = all('.crosshair');
+  if (aim) for (const x of [...fixed, ...notes]) if (meet(x.r, aim.r)) problems.push(`${name(x)} covers the crosshair`);
+  if (aim && gun.some((x) => meet(x.r, aim.r))) problems.push('the gun covers the crosshair');
+  if (gun.length && Math.min(...gun.map((x) => x.r.left)) < innerWidth / 2) problems.push('the gun crosses into the left half');
+  if (gun.some((x) => all('.hud-top > *, .hud-score').some((c) => meet(x.r, c.r)))) problems.push('the gun covers the top bar');
+  fixed.forEach((a, i) => [...fixed.slice(i + 1), ...notes].forEach((b) => meet(a.r, b.r) && problems.push(`${name(b)} overlaps ${name(a)}`)));
+  const [tag] = all('.aim-name');
+  if (tag && all('.stats').some((x) => meet(x.r, tag.r))) problems.push('the results overlap the aim tag');
+  for (const { r, el } of notes) if (r.left < 0 || r.right > innerWidth) problems.push(`${name({ el })} runs off the side`);
   return problems;
 }
 
@@ -73,14 +101,33 @@ export function scoreboardParts(page, { host, kill }) {
   };
 }
 
+const LONG = 'WWWWWWWWWWWWWWWW';
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const fitter = (check) => async (page, screen, parts, opts) => {
+  const bad = await misfits(page, screen, parts, opts);
+  check(bad.length === 0, bad.length ? `${screen} doesn't fit:\n         ${bad.join('\n         ')}` : `${screen}: ${Object.keys(parts).map((k) => k.replace('*', '')).join(', ')}`);
+};
+const SIDEWAYS = { width: 844, height: 340 };
+
+/** The buttons under your thumbs. Upright there's one Fire button, sideways one for each thumb. */
+const thumbs = (page) => ({
+  FIRE: page.getByTestId('fire'),
+  GRENADE: page.getByTestId('grenade'),
+  FLASH: page.getByTestId('flash'),
+  SCOPE: button(page, 'SCOPE'),
+  RELOAD: button(page, 'RELOAD'),
+});
+async function twoFires(page) {
+  await page.setViewportSize(SIDEWAYS);
+  const side = await page.locator('.fire').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => (r.width ? (r.right < innerWidth / 2 ? 'left' : r.left > innerWidth / 2 ? 'right' : 'middle') : 'hidden')));
+  await page.setViewportSize({ width: 390, height: 664 });
+  const up = await page.getByTestId('fire-left').isVisible();
+  return { side: side.sort().join(' and '), up };
+}
+
 /** Every menu, with the longest names allowed. Ann hosts, Bob joins from the link. */
 export async function screensMatch(A, B, { app, check, say }) {
-  const LONG = 'WWWWWWWWWWWWWWWW';
-  const fits = async (page, screen, parts, opts) => {
-    const bad = await misfits(page, screen, parts, opts);
-    check(bad.length === 0, bad.length ? `${screen} doesn't fit:\n         ${bad.join('\n         ')}` : `${screen}: ${Object.keys(parts).map((k) => k.replace('*', '')).join(', ')}`);
-  };
-  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const fits = fitter(check);
 
   say(`Menus on one screen (${SIZES.map((s) => `${s.w}x${s.h}`).join(', ')})`);
   await A.goto(`${app}#/`);
@@ -159,11 +206,81 @@ export async function screensMatch(A, B, { app, check, say }) {
   await button(A, 'Start game').click();
   await A.getByText('Get in position').waitFor({ timeout: 10000 });
   await A.getByText('Get in position').waitFor({ state: 'detached', timeout: 12000 });
+
+  say('The match on one screen, with every message up and the longest names');
+  // Stand-ins for the messages, in the real styles: they only show for a moment in a real game.
+  await A.evaluate((name) => {
+    const hud = document.querySelector('.hud');
+    const add = (to, cls, html) => to.insertAdjacentHTML('beforeend', `<div class="${cls} stand-in">${html}</div>`);
+    for (let i = 0; i < 3; i++) add(document.querySelector('.feed'), 'feed-line', `<b>${name}</b> eliminated <b>${name}</b>`);
+    add(hud, 'toast bad', `Headshot by ${name}'s Boomstick. 14 m`);
+    add(hud, 'grenade-warning', 'Grenade');
+    add(hud, 'aim-name head', `${name}<b> HEAD</b>`);
+  }, LONG);
+  await fits(A, 'match', { ...thumbs(A), 'Menu*': A.getByLabel('Menu'), 'health*': A.locator('.hp'), 'the clock*': A.locator('[aria-label="Time left"]:visible') }, { hud: true });
+  await A.evaluate(() => document.querySelectorAll('.stand-in').forEach((e) => e.remove()));
+  await A.setViewportSize(SIDEWAYS);
+  const score = (await A.getByTestId('score').innerText()).replace(/\s+/g, ' ');
+  check(/^You 0 \d+:\d\d 0 M+$/i.test(score), `Sideways, the score is either side of the clock ("${score}")`);
+  await A.setViewportSize({ width: 420, height: 860 });
+  check(!(await A.getByTestId('score').isVisible()) && (await A.getByLabel('Your kills').isVisible()), 'Upright, the clock and kills are in the corner as before');
   await A.getByLabel('Menu').click();
+  await fits(A, 'match-menu', { Close: button(A, 'Close'), 'End game': button(A, 'End game'), Leave: button(A, 'Leave'), 'the AI switch*': A.getByText('Show what the AI sees') });
   await A.getByRole('button', { name: 'End game' }).click();
   await A.getByTestId('scoreboard').waitFor({ timeout: 8000 });
   await B.getByTestId('scoreboard').waitFor({ timeout: 8000 });
   await button(A, 'Play again').waitFor({ timeout: 8000 });
   await fits(A, 'scoreboard-long-names', scoreboardParts(A, { host: true }));
   await fits(B, 'scoreboard-guest', scoreboardParts(B, { host: false }));
+}
+
+/** Practice and the Range test: the same thumb buttons, all six guns, and both Fire buttons. */
+export async function practiceMatch(A, _B, { app, check, say }) {
+  const fits = fitter(check);
+  say('Practice and the Range test on one screen');
+  const practice = async (gun) => {
+    await A.goto(`${app}#/`);
+    await A.evaluate((g) => localStorage.setItem('lt.gun', g), gun);
+    await A.goto(`${app}#/practice`);
+    await A.locator('.aim-name').waitFor({ timeout: 15000 });
+  };
+  for (const gun of ['stinger', 'triplet', 'thumper', 'boomstick', 'longshot', 'blip']) {
+    await practice(gun);
+    await fits(A, `practice-${gun}`, { ...thumbs(A), 'Back*': A.getByRole('link', { name: 'Back' }), 'the gun name*': A.locator('.gun-chip'), 'Boxes*': A.locator('.boxes-chip'), 'the results*': A.locator('.stats') }, { hud: true });
+  }
+  const fires = await twoFires(A);
+  check(fires.side === 'left and right' && !fires.up, `Sideways there's a Fire button on the ${fires.side}; upright just the one`);
+
+  say('Two thumbs, one trigger');
+  await practice('stinger');
+  await A.setViewportSize(SIDEWAYS);
+  const [left, right] = [A.getByTestId('fire-left'), A.getByTestId('fire')];
+  const shots = () => A.evaluate(() => window.__ltSounds.filter((x) => x === 'gunshot:stinger').length);
+  const press = (b, type, pointerId) => b.dispatchEvent(type, { pointerId });
+  await press(left, 'pointerdown', 1);
+  await A.waitForTimeout(450);
+  const n1 = await shots();
+  check(n1 >= 3, `The left Fire button fires the SMG (${n1} rounds)`);
+  await press(right, 'pointerdown', 2);
+  await press(left, 'pointerup', 1);
+  await A.waitForTimeout(450);
+  const n2 = await shots();
+  check(n2 >= n1 + 3, `It keeps firing while the other thumb still holds (${n2} rounds)`);
+  await press(right, 'pointerup', 2);
+  await A.waitForTimeout(200);
+  const n3 = await shots();
+  await A.waitForTimeout(450);
+  check((await shots()) === n3, `It stops when both let go (${n3} rounds)`);
+  await button(A, 'SCOPE').dispatchEvent('pointerdown', { pointerId: 3 });
+  await press(left, 'pointerdown', 1);
+  await A.waitForTimeout(200);
+  check((await button(A, 'SCOPE').getAttribute('aria-pressed')) === 'true' && (await shots()) > n3, 'You can hold Scope with one thumb and fire with the other');
+  await press(left, 'pointerup', 1);
+  await button(A, 'SCOPE').dispatchEvent('pointerup', { pointerId: 3 });
+  await A.waitForFunction(() => document.querySelectorAll('.stats.log > div').length === 6, null, { timeout: 5000 });
+  await fits(A, 'practice-results', { ...thumbs(A), 'the results*': A.locator('.stats') }, { hud: true });
+
+  await A.goto(`${app}#/range`);
+  await A.getByText(/Person \d+% sure/).first().waitFor({ timeout: 15000 });
+  await fits(A, 'range', { SCOPE: button(A, 'SCOPE'), RESET: button(A, 'RESET'), 'Back*': A.getByRole('link', { name: 'Back' }), 'the readings*': A.getByTestId('range-stats') }, { hud: true });
 }

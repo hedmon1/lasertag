@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Crosshair as CrosshairIcon, Flag, LogOut, Menu, RotateCcw, RotateCw, X, ZoomIn } from 'lucide-react';
+import { Flag, LogOut, Menu, RotateCcw, X } from 'lucide-react';
 import type { GameView } from '../net/useGame.ts';
 import { useTicker } from '../net/useGame.ts';
 import { countTrigger, endGame, hitSender, respawn, sendFlash, sendGrenadeHit, sendKillcam, throwGrenade, watchKillcam, type ShotRecord } from '../net/game.ts';
@@ -17,12 +17,13 @@ import { killFeed, scoreboard } from '../game/score.ts';
 import { CameraView, useCameraRig, useScope } from '../ui/CameraView.tsx';
 import { buzz, loadGunSounds, sfx } from '../ui/sound.ts';
 import { Gun } from '../ui/Gun.tsx';
+import { Controls } from '../ui/Controls.tsx';
 import { useSpaceTrigger, useWeapon } from '../ui/useWeapon.ts';
 import { load, save } from '../ui/storage.ts';
 import { go } from '../ui/router.ts';
 import { AimTag, Crosshair, HitMarker, useDetectorState, formatClock } from '../ui/hud.tsx';
-import { FlashButton, ThrownFlashbang, Whiteout, useFlashbang } from '../ui/flashbang.tsx';
-import { GrenadeButton, GrenadeWarning, ThrownGrenade, useGrenade } from '../ui/throwables.tsx';
+import { ThrownFlashbang, Whiteout, useFlashbang } from '../ui/flashbang.tsx';
+import { GrenadeWarning, ThrownGrenade, useGrenade } from '../ui/throwables.tsx';
 import { HurtScreen, useHurt } from '../ui/hurt.tsx';
 import { keepLastKill, roundKey } from '../ui/lastKill.ts';
 
@@ -363,8 +364,16 @@ export function Live({ code, g }: { code: string; g: GameView }) {
             <div className="hp-bar"><div className={`hp-fill${hp <= HURT.lowHp ? ' low' : ''}`} style={{ width: `${hp}%` }} /></div>
           </div>
           <div className="spacer" />
-          <div className="hud-chip num" aria-label="Time left">{formatClock(remaining)}</div>
-          <div className="hud-chip num" aria-label="Your kills">K {myRow?.kills ?? 0}</div>
+          <div className="hud-chip num upright" aria-label="Time left">{formatClock(remaining)}</div>
+          <div className="hud-chip num upright" aria-label="Your kills">K {myRow?.kills ?? 0}</div>
+        </div>
+        {/* Sideways there's room for both scores, either side of the clock. */}
+        <div className="hud-chip hud-score sideways" data-testid="score">
+          <span className="who">You</span>
+          <span className="num mine">{myRow?.kills ?? 0}</span>
+          <span className="num clock" aria-label="Time left">{formatClock(remaining)}</span>
+          <span className="num theirs">{rows.find((r) => r.uid === opponentId)?.kills ?? 0}</span>
+          <span className="who">{opponentName}</span>
         </div>
 
         <div className="feed">
@@ -381,7 +390,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         {opponentName && <AimTag lock={lock} name={opponentName} />}
         {marker && <HitMarker key={`marker-${marker.key}`} kill={marker.kill} head={marker.head} />}
         {showHurt && (
-          <div className="toast bad" style={{ top: 'calc(96px + var(--safe-top))' }}>
+          <div className="toast bad">
             {hurtShot!.via === 'grenade' ? `Grenade from ${hurtBy}` : `${hurtShot!.head ? 'Headshot by' : 'Hit by'} ${hurtBy}${hurtGun ? `'s ${hurtGun}` : ''}`}
             {hurtShot!.dist > 0 ? `. ${Math.round(hurtShot!.dist)} m` : ''}
           </div>
@@ -391,42 +400,16 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         {grenade.throws > 0 && <ThrownGrenade key={`g${grenade.throws}`} />}
         {warning !== null && <GrenadeWarning start={warning} />}
         <Gun gun={myGun.id} shots={weapon.shots} reloading={weapon.reloading} empty={weapon.ammo === 0} />
-        <div className="hud-bottom">
-          <div className="side-buttons">
-            <div className="throw-row">
-              <GrenadeButton t={grenade} disabled={!me?.life.alive || !started} armed={inBlastRange} />
-              <FlashButton f={flash} disabled={!me?.life.alive || !started} armed={inView} />
-            </div>
-            <button
-              className="hud-btn"
-              aria-pressed={scope.scoped}
-              onPointerDown={(e) => { e.preventDefault(); scope.set(true); }}
-              onPointerUp={() => scope.set(false)}
-              onPointerCancel={() => scope.set(false)}
-              onPointerLeave={() => scope.scoped && scope.set(false)}
-            >
-              <ZoomIn />
-              SCOPE
-            </button>
-            <button className="hud-btn" disabled={weapon.reloading || weapon.ammo === myGun.magazine} onPointerDown={(e) => { e.preventDefault(); weapon.reload(); }}>
-              <RotateCw />
-              {weapon.reloading ? '…' : 'RELOAD'}
-            </button>
-          </div>
-          <button
-            className="fire"
-            data-testid="fire"
-            disabled={!me?.life.alive || !started}
-            onPointerDown={(e) => { e.preventDefault(); weapon.triggerDown(); }}
-            onPointerUp={weapon.triggerUp}
-            onPointerCancel={weapon.triggerUp}
-            onPointerLeave={weapon.triggerUp}
-          >
-            <CrosshairIcon />
-            FIRE
-            <span className="ammo num">{weapon.reloading ? 'RELOADING' : `${weapon.ammo} / ${myGun.magazine}`}</span>
-          </button>
-        </div>
+        <Controls
+          gun={myGun}
+          weapon={weapon}
+          scope={scope}
+          grenade={grenade}
+          flash={flash}
+          grenadeArmed={inBlastRange}
+          flashArmed={inView}
+          disabled={!me?.life.alive || !started}
+        />
       </div>
 
       {flashed && <Whiteout key={flashed.id} start={flashed.start} by={flashed.by} />}

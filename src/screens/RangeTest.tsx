@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, RotateCcw, ZoomIn } from 'lucide-react';
+import { ArrowLeft, RotateCcw } from 'lucide-react';
 import { peopleAI } from '../detect/people.ts';
 import { distanceFromBox } from '../game/personHit.ts';
 import { saveQuality, savedQuality, type Quality } from '../camera/camera.ts';
 import { CameraView, useCameraRig, useScope } from '../ui/CameraView.tsx';
 import { useDetectorState } from '../ui/hud.tsx';
+import { ScopeButton } from '../ui/Controls.tsx';
 import { useTicker } from '../net/useGame.ts';
 import { keepAwake } from '../camera/camera.ts';
 
@@ -55,19 +56,8 @@ export function RangeTest() {
           <div>Farthest seen so far <b>{farthest.toFixed(1)} m</b> (assumes someone about 1.7 m tall, standing)</div>
         </div>
         <div className="hud-bottom">
-          <div className="side-buttons">
-            <button
-              className="hud-btn"
-              aria-pressed={scope.scoped}
-              onPointerDown={(e) => { e.preventDefault(); scope.set(true); }}
-              onPointerUp={() => scope.set(false)}
-              onPointerCancel={() => scope.set(false)}
-            >
-              <ZoomIn />
-              SCOPE
-            </button>
-          </div>
-          <button className="hud-btn" style={{ minWidth: 120 }} onClick={() => setFarthest(0)}><RotateCcw />RESET</button>
+          <div className="tools"><ScopeButton scope={scope} /></div>
+          <button className="hud-btn reset" onClick={() => setFarthest(0)}><RotateCcw />RESET</button>
         </div>
       </div>
       {(error || detector === 'failed') && (

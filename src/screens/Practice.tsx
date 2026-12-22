@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Crosshair as CrosshairIcon, Eye, EyeOff, RotateCcw, RotateCw, Swords, ZoomIn } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, RotateCcw, Swords } from 'lucide-react';
 import { peopleAI } from '../detect/people.ts';
 import { blast, fire, throwFlash } from '../game/fire.ts';
 import { aimedAtPerson, personInView, type AimLock } from '../game/personHit.ts';
@@ -10,12 +10,13 @@ import { CameraView, useCameraRig, useScope } from '../ui/CameraView.tsx';
 import { AimTag, Crosshair, HitMarker, useDetectorState } from '../ui/hud.tsx';
 import { loadGunSounds, sfx } from '../ui/sound.ts';
 import { Gun } from '../ui/Gun.tsx';
+import { Controls } from '../ui/Controls.tsx';
 import { load, save } from '../ui/storage.ts';
 import { savedGun } from '../ui/loadout.ts';
 import { useSpaceTrigger, useWeapon } from '../ui/useWeapon.ts';
 import { keepAwake } from '../camera/camera.ts';
-import { FlashButton, ThrownFlashbang, useFlashbang } from '../ui/flashbang.tsx';
-import { GrenadeButton, ThrownGrenade, useGrenade } from '../ui/throwables.tsx';
+import { ThrownFlashbang, useFlashbang } from '../ui/flashbang.tsx';
+import { ThrownGrenade, useGrenade } from '../ui/throwables.tsx';
 
 interface LogEntry {
   key: number;
@@ -107,14 +108,14 @@ export function Practice() {
       <div className="hud">
         <div className="hud-top">
           <a className="hud-chip" href="#/"><ArrowLeft />Back</a>
-          <a className="hud-chip" href="#/armory?back=practice" aria-label={`Gun: ${g.name}. Change gun`}><Swords />{g.name}</a>
+          <a className="hud-chip gun-chip" href="#/armory?back=practice" aria-label={`Gun: ${g.name}. Change gun`}><Swords />{g.name}</a>
           <div className="spacer" />
-          <button className="hud-chip" aria-label={overlay ? 'Hide boxes' : 'Show boxes'} aria-pressed={overlay} onClick={() => { setOverlay(!overlay); save('practice.debug', overlay ? '0' : '1'); }}>
+          <button className="hud-chip boxes-chip" aria-label={overlay ? 'Hide boxes' : 'Show boxes'} aria-pressed={overlay} onClick={() => { setOverlay(!overlay); save('practice.debug', overlay ? '0' : '1'); }}>
             {overlay ? <EyeOff /> : <Eye />}
             Boxes
           </button>
         </div>
-        <div className="stats">
+        <div className="stats log">
           <div>
             AI <b>{detector === 'ready' ? `ready (${peopleAI.delegate})` : detector}</b> · {hits.hits} / {hits.shots} hits
           </div>
@@ -126,38 +127,7 @@ export function Practice() {
         {flash.throws > 0 && <ThrownFlashbang key={flash.throws} />}
         {grenade.throws > 0 && <ThrownGrenade key={`g${grenade.throws}`} />}
         <Gun gun={g.id} shots={weapon.shots} reloading={weapon.reloading} empty={weapon.ammo === 0} />
-        <div className="hud-bottom">
-          <div className="side-buttons">
-            <div className="throw-row">
-              <GrenadeButton t={grenade} disabled={!rig} armed={inBlastRange} />
-              <FlashButton f={flash} disabled={!rig} armed={inView} />
-            </div>
-            <button
-              className="hud-btn"
-              aria-pressed={scope.scoped}
-              onPointerDown={(e) => { e.preventDefault(); scope.set(true); }}
-              onPointerUp={() => scope.set(false)}
-              onPointerCancel={() => scope.set(false)}
-              onPointerLeave={() => scope.scoped && scope.set(false)}
-            >
-              <ZoomIn />
-              SCOPE
-            </button>
-            <button className="hud-btn" disabled={weapon.reloading || weapon.ammo === g.magazine} onPointerDown={(e) => { e.preventDefault(); weapon.reload(); }}><RotateCw />RELOAD</button>
-          </div>
-          <button
-            className="fire"
-            data-testid="fire"
-            onPointerDown={(e) => { e.preventDefault(); weapon.triggerDown(); }}
-            onPointerUp={weapon.triggerUp}
-            onPointerCancel={weapon.triggerUp}
-            onPointerLeave={weapon.triggerUp}
-          >
-            <CrosshairIcon />
-            FIRE
-            <span className="ammo num">{weapon.reloading ? 'RELOADING' : `${weapon.ammo} / ${g.magazine}`}</span>
-          </button>
-        </div>
+        <Controls gun={g} weapon={weapon} scope={scope} grenade={grenade} flash={flash} grenadeArmed={inBlastRange} flashArmed={inView} disabled={!rig} />
       </div>
       {(error || detector === 'failed') && (
         <div className="cover">

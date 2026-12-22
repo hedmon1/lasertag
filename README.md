@@ -59,6 +59,22 @@ Server rules: the throw stamps the time (the recharge, and the other phone's war
 
 Every menu works upright and sideways, and its important buttons are on the first screen, so you never scroll to start a game. Upright is one column, sideways is two. Anything that doesn't fit opens from a button: **Help** on the home screen (how to play and the Range test), **Settings** in the lobby, **Stats** on the scoreboard.
 
+## The match screen
+
+Upright, Grenade, Flash, Scope and Reload are on the left and **Fire** is on the right.
+
+Sideways, each thumb gets a **Fire** button, so you can hold Scope with one and shoot with the other:
+
+| Where | What |
+|---|---|
+| Top left | Menu and health |
+| Top middle | Your kills, the clock, their kills |
+| Under the top bar | Who shot you in the middle, the kill feed on the right |
+| Left thumb | Fire, with Grenade and Flash above it |
+| Right thumb | Fire with the ammo count, with Scope and Reload above it |
+
+Both Fire buttons are one trigger. An automatic gun keeps firing until both thumbs let go. Practice and the Range test use the same layout, with the gun and Boxes at the top right.
+
 If you turn the phone during a match, the AI starts fresh on the camera's new shape. A shot taken as you turn is only checked against frames from before the turn.
 
 ## The scoreboard
@@ -115,7 +131,7 @@ Everything else is synthesized in the browser. Phone speakers can't play bass, s
 
 ## The look
 
-Retro arcade, after [stakeupapp.com](https://stakeupapp.com/): pixel type (Press Start 2P for labels and buttons, VT323 for text), deep navy-purple with flat lime, cyan, yellow and magenta, thick black outlines with hard offset shadows, and CRT scanlines on the menu screens and on every button. The camera view itself stays clean. Menu screens add the starfield and the moving grid floor, and the home screen is an arcade cabinet: chasing marquee lights, a screen running a demo match (1P sweeps the reticle onto 2P, fires, and knocks out a health block), a joystick deck and a scrolling ticker with the rules. The fonts are bundled with the app, so they also work offline on `npm run phones`.
+Retro arcade, after [stakeupapp.com](https://stakeupapp.com/): pixel type (Press Start 2P for labels and buttons, VT323 for text), deep navy-purple with flat lime, cyan, yellow and magenta, thick black outlines with hard offset shadows, and CRT scanlines on the menu screens and on every button. The camera view itself stays clean. Menu screens add the starfield and the moving grid floor, and the home screen is an arcade cabinet: chasing marquee lights, a screen running a demo match (1P sweeps the reticle onto 2P, fires, and knocks out a health block), and a joystick deck. The fonts are bundled with the app, so they also work offline on `npm run phones`.
 
 ## Play it
 
@@ -191,9 +207,9 @@ It checks a full game. A third player is turned away, and Bob picks the shotgun 
 
 Then grenades. Bob respawns and throws one at the empty room: Ann gets the warning and hears the fuse and the blast, loses no health, and Bob's grenade starts recharging. Ann's Grenade button lights up with Bob in range, and her grenade warns Bob first, then lands over a second later and takes 60 ("Grenade from Ann. 4 m"), with the right sounds on both phones. The scoreboard records the grenade apart from the 8 gun hits, names Ann's longest hit and gun in the highlights, and shows Ann her last kill (and Bob, with none, nothing).
 
-At the same time, a second match runs with two fresh players and the head feed: Ann's crosshair turns to HEAD, one pistol headshot takes Bob to 50 ("Headshot by Ann's Blip") with a crowned hit marker, the second takes him out ("Blip headshot"), and the scoreboard and highlights count both headshots.
+At the same time, a second match runs with two fresh players and the head feed: Ann's crosshair turns to HEAD, one pistol headshot takes Bob to 50 ("Headshot by Ann's Blip") with a crowned hit marker, the second, fired sideways with her left thumb, takes him out ("Blip headshot"), and the scoreboard and highlights count both headshots.
 
-A third game checks the menus. With the longest names allowed, every important button on Home, the join screen, the lobby, Settings, the Armory (all six guns) and the scoreboard must be fully visible without scrolling, uncovered, clear of the notch and at least 40 px in size. It does this at six sizes: a small and a normal iPhone upright and sideways with Safari's bars showing, one as a full-screen app, and a laptop. Screenshots go to `tests/e2e/out/screens`. To run one game on its own: `E2E=screens npm run test:e2e` (or `main`, `headshots`).
+A third game checks the menus. With the longest names allowed, every important button on Home, the join screen, the lobby, Settings, the Armory (all six guns) and the scoreboard must be fully visible without scrolling, uncovered, clear of the notch and at least 40 px in size. The match screen, Practice (all six guns) and the Range test are checked the same way, with every message showing: nothing may cover the crosshair, a button or the top bar. It does this at six sizes: a small and a normal iPhone upright and sideways with Safari's bars showing, one as a full-screen app, and a laptop. Screenshots go to `tests/e2e/out/screens`. In Practice it also holds both Fire buttons on the SMG and lets go of them one at a time. To run one game on its own: `E2E=screens npm run test:e2e` (or `main`, `headshots`, `practice`).
 
 The real AI model was checked separately in Chrome. It loads, runs on the GPU at about 15 checks a second, and finds no one in an empty room. Whether it reliably finds real players can only be checked with real people (see below).
 
@@ -213,6 +229,7 @@ The rules and E2E tests need Java (`brew install openjdk`). If `npm run phones` 
 10. **Grenades:** throw one at a friend who is ready for it. Check they can get out of view on the warning if they move straight away, and can't if they don't. Check 60 up close and 35 from about 8 m.
 11. **Red screen:** get shot by the pistol, then the SMG. It should be impossible to miss, but you should still be able to shoot back. If it's too much or too little, change `peak` and `settle` in `src/game/hurt.ts`.
 12. **Turning the phone:** go through every menu upright and sideways, with Safari's bars showing. In a match, turn the phone and check the crosshair locks on again within a second.
+13. **Playing sideways:** hold the phone in both hands. Check your thumbs reach every button, that you can hold Scope and fire at the same time, and that no button is under the notch.
 
 If moving shots miss too often, widen the lag window in `src/game/constants.ts`. If shots beside people count, lower `HIT_WIDTH` in `src/game/personHit.ts`. If headshots land on necks, lower `HEAD.top` there. If the grenade is too easy or too hard to escape, change `GRENADE.fuseMs` in `src/game/grenade.ts` (then `npm run rules`).
 
@@ -233,6 +250,7 @@ src/
   net/game.ts               every database write the game makes, and the ordered hit sender
   ui/sound.ts               recorded gunshots per gun, synthesized actions, reloads, hits, headshots, flashbangs and grenades; starts audio on the first tap
   ui/useWeapon.ts           trigger, magazine and reload: semi, automatic and burst
+  ui/Controls.tsx           the buttons under your thumbs, upright and sideways, for the match and Practice
   ui/gunModel.ts            guns as 3D boxes: the first-person and showcase cameras (pure, unit tested)
   ui/gunShapes.ts           the six guns' boxes
   ui/Gun.tsx                the gun in your hand: recoil, action, muzzle flash, casing, tracer, reload
