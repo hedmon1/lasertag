@@ -32,6 +32,8 @@
   --term: 'VT323', ui-monospace, Menlo, monospace;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   color-scheme: dark;
 }
 
@@ -42,6 +44,9 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 21px/1.3 var(--term);
+  /* iPhones otherwise enlarge text when turned sideways. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
 button, input, select { font: inherit; color: inherit; }
@@ -136,6 +141,63 @@ body:has(.stage) .backdrop, body:has(.stage) .crt { display: none; }
   flex-direction: column;
   gap: 22px;
 }
+/* Every menu fits one screen, upright or sideways: the main button stays on the first screen,
+   and what doesn't fit opens over it from a button (Sheet.tsx). Upright is one column. Sideways
+   is two. If a small phone still runs out of room, the page scrolls and the dock stays put. */
+.page.fit {
+  --side: 16px;
+  height: 100dvh;
+  min-height: 0;
+  max-width: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding:
+    calc(12px + var(--safe-top))
+    max(var(--side) + var(--safe-right), (100vw - 520px) / 2)
+    calc(16px + var(--safe-bottom))
+    max(var(--side) + var(--safe-left), (100vw - 520px) / 2);
+  gap: 12px;
+}
+.page.fit > * { flex: none; }
+.page.fit:has(.dock) { padding-bottom: 0; }
+.page.fit .btn-small { min-height: 44px; }
+.col { display: contents; }
+.col > * { flex: none; }
+.dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  padding: 12px 6px calc(16px + var(--safe-bottom)) 0;
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  background: linear-gradient(to bottom, transparent, var(--bg) 12px);
+}
+.dock > .grow { flex: 1; min-width: 0; }
+.dock .btn { font-size: 11px; white-space: nowrap; padding-inline: 10px; gap: 8px; }
+.dock .btn-block { font-size: 12px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.bar .btn-quiet { margin-right: -8px; border-color: transparent; box-shadow: none; background: none; }
+@media (orientation: portrait) and (max-height: 600px) { .page.fit { gap: 10px; } }
+@media (orientation: landscape) and (min-width: 560px) {
+  .page.fit {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(min-content, 1fr);
+    column-gap: 24px;
+    /* On a laptop or tablet, the two columns stay together in the middle. */
+    padding:
+      max(12px + var(--safe-top), (100dvh - 620px) / 2)
+      max(var(--side) + var(--safe-right), (100vw - 960px) / 2)
+      max(16px + var(--safe-bottom), (100dvh - 620px) / 2)
+      max(var(--side) + var(--safe-left), (100vw - 960px) / 2);
+  }
+  .page.fit:has(.dock) { padding-bottom: max(0px, (100dvh - 620px) / 2); }
+  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .dock { background: none; }
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -194,32 +256,39 @@ p { margin: 0; }
 }
 
 /* ---------- home: an arcade cabinet ---------- */
-.eyebrow {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px 6px;
-  font: 9px/1.4 var(--pixel);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink);
-  background-color: var(--yellow);
-  border: 3px solid var(--ink);
-  box-shadow: var(--sh-sm);
-}
-.blink-dot { width: 10px; height: 10px; flex: none; margin-top: -2px; background: var(--red); border: 2px solid var(--ink); animation: blink 1s steps(2) infinite; }
 @keyframes blink {
   0%, 49% { opacity: 1; }
   50%, 100% { opacity: 0.15; }
 }
-.cabinet { background-color: var(--panel-2); border: 4px solid var(--ink); box-shadow: var(--sh); }
+/* The cabinet takes the height that is left over: the title alone when that is little, then the
+   demo match on its screen, then the control deck too. */
+.page.fit > .cabinet {
+  flex: 1 1 100px;
+  min-height: 100px;
+  max-height: 480px;
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  margin-right: 6px;
+  background-color: var(--panel-2);
+  border: 4px solid var(--ink);
+  box-shadow: var(--sh);
+}
+.play, .extras { display: flex; flex-direction: column; gap: 12px; padding-right: 6px; }
+@media (orientation: landscape) and (min-width: 560px) {
+  .page.fit.home { grid-template-areas: 'cab play' 'ext play'; grid-template-rows: minmax(100px, 1fr) auto; row-gap: 14px; }
+  .page.fit > .cabinet { grid-area: cab; max-height: none; }
+  .play { grid-area: play; justify-content: center; }
+  .extras { grid-area: ext; }
+}
 .marquee {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 12px;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  flex: 1 0 auto;
   background: linear-gradient(180deg, #241f55, #16133a);
   border-bottom: 4px solid var(--ink);
 }
@@ -231,7 +300,8 @@ p { margin: 0; }
   animation: chase 0.7s steps(2) infinite;
 }
 @keyframes chase { to { background-position: 24px 0; } }
-.marquee-title { display: flex; align-items: center; gap: 0.4em; font-size: clamp(20px, 7.4vw, 34px); line-height: 1.2; white-space: nowrap; }
+.marquee-title { display: flex; align-items: center; gap: 0.4em; font-size: clamp(20px, 8cqw, 34px); line-height: 1.2; white-space: nowrap; }
+.marquee-sub { display: none; font-size: 19px; line-height: 1; color: var(--muted); }
 .marquee-title .hl {
   background: var(--lime);
   color: var(--ink);
@@ -240,12 +310,12 @@ p { margin: 0; }
   padding: 0.24em 0.3em 0.1em;
   text-shadow: none;
 }
-.bezel { margin: 14px 14px 12px; padding: 10px; background: #0d0b24; border: 4px solid var(--ink); box-shadow: inset 0 0 0 3px #24204a; }
-.screen { position: relative; overflow: hidden; border: 3px solid var(--ink); }
+.bezel { display: none; flex: 100 1 0; min-height: 0; margin: 8px; padding: 6px; background: #0d0b24; border: 4px solid var(--ink); box-shadow: inset 0 0 0 3px #24204a; }
+.screen { position: relative; flex: 1; min-width: 0; overflow: hidden; border: 3px solid var(--ink); }
 .screen::before, .screen::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
 .screen::before { background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.3) 2px 3px); }
 .screen::after { background: radial-gradient(ellipse 100% 100% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.55) 100%); }
-.attract { display: block; width: 100%; height: auto; shape-rendering: crispEdges; animation: flicker 7s steps(1) infinite; }
+.attract { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; shape-rendering: crispEdges; animation: flicker 7s steps(1) infinite; }
 .attract text { font: 9px var(--pixel); }
 @keyframes flicker {
   0%, 95% { opacity: 1; }
@@ -278,28 +348,16 @@ p { margin: 0; }
 .att-p2 { animation: att-p2 4s steps(1, end) infinite; }
 @keyframes att-p2 { 0%, 47% { transform: none; } 48%, 53% { transform: translateX(4px); } 54%, 100% { transform: none; } }
 .att-prompt { animation: blink 1.2s steps(2) infinite; }
-.deck { display: block; width: 100%; height: auto; border-top: 4px solid var(--ink); shape-rendering: crispEdges; }
+.deck { display: none; width: 100%; height: auto; flex: none; border-top: 4px solid var(--ink); shape-rendering: crispEdges; }
 .deck-stick { transform-box: view-box; transform-origin: 60px 48px; animation: stick 4s steps(1, end) infinite; }
 @keyframes stick { 0%, 4% { transform: none; } 5%, 30% { transform: rotate(16deg); } 31%, 100% { transform: none; } }
 .deck-fire .deck-cap { animation: press 4s steps(1, end) infinite; }
 @keyframes press { 0%, 43% { transform: none; } 44%, 50% { transform: translateY(6px); } 51%, 100% { transform: none; } }
 .deck-coin { animation: blink 1.6s steps(2) infinite; }
-
-.ticker { overflow: hidden; background: var(--ink); border: 3px solid var(--ink); box-shadow: var(--sh-sm); }
-.ticker-track { display: flex; width: max-content; animation: ticker 24s linear infinite; }
-.ticker-track > span { display: flex; flex: none; }
-.ticker-track > span > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 0 8px 16px;
-  font: 10px/1 var(--pixel);
-  text-transform: uppercase;
-  color: var(--yellow);
-  white-space: nowrap;
-}
-.ticker-track i { display: inline-block; width: 6px; height: 6px; margin-top: -2px; background: var(--magenta); }
-@keyframes ticker { to { transform: translateX(-50%); } }
+@container (min-height: 122px) { .marquee-sub { display: block; } }
+@container (min-height: 176px) { .marquee-sub { display: none; } .marquee { flex: none; } .bezel { display: flex; } }
+@container (min-height: 300px) { .marquee-sub { display: block; } .marquee { padding: 12px; gap: 12px; } .bezel { margin: 12px; padding: 9px; } }
+@container (min-height: 400px) { .deck { display: block; } }
 
 .field { position: relative; display: block; }
 .field > svg {
@@ -318,22 +376,57 @@ p { margin: 0; }
 .field:focus-within > svg { transform: translate(-2px, calc(-50% - 2px)); }
 .field .input { padding-left: 46px; }
 
-/* ---------- panels: a coloured title bar over a dark block ---------- */
-.panel { background: var(--panel); border: 4px solid var(--ink); box-shadow: var(--sh); }
+/* ---------- sheets: a coloured title bar over a dark block, opened over a menu ---------- */
+.sheet {
+  width: min(560px, 100vw - 24px - var(--safe-left) - var(--safe-right));
+  max-width: none;
+  max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 4px solid var(--ink);
+  box-shadow: var(--sh);
+  overflow: hidden;
+}
+.sheet[open] { display: flex; }
+.sheet::backdrop { background: rgba(5, 4, 15, 0.78); }
+.sheet-in { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 14px; display: flex; flex-direction: column; gap: 14px; }
+.sheet-body > * { flex: none; }
+.sheet .btn-small { min-height: 44px; }
 .panel-bar {
+  flex: none;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
   gap: 12px;
-  padding: 9px 12px 8px;
+  padding-left: 12px;
   background: var(--tone);
   border-bottom: 4px solid var(--ink);
 }
 .panel-bar h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink); }
 .panel-bar h2 svg { width: 15px; height: 15px; margin-top: -3px; stroke-width: 2.75; stroke-linecap: square; stroke-linejoin: miter; }
-.dots { display: flex; gap: 5px; }
-.dots i { display: block; width: 10px; height: 10px; background: #fff; border: 2px solid var(--ink); }
-.panel-body { padding: 16px 14px; display: flex; flex-direction: column; gap: 14px; }
+.sheet-close {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-left: 4px solid var(--ink);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--text);
+  font: 10px/1 var(--pixel);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.sheet-close svg { width: 16px; height: 16px; stroke-width: 3; stroke-linecap: square; }
+@media (orientation: landscape) and (max-height: 480px) {
+  .sheet { width: min(760px, 100vw - 24px - var(--safe-left) - var(--safe-right)); }
+  .sheet .setting { display: grid; grid-template-columns: 140px 1fr; align-items: center; }
+  .sheet .setting .label { margin: 0; }
+}
 .tone-lime { --tone: var(--lime); }
 .tone-cyan { --tone: var(--cyan); }
 .tone-yellow { --tone: var(--yellow); }
@@ -426,14 +519,18 @@ p { margin: 0; }
   text-align: center;
   padding: 14px 6px 12px 12px;
 }
+
 .label {
-  display: block;
-  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
   font: 10px/1.4 var(--pixel);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--faint);
 }
+.label-hint { color: var(--yellow); }
 .segmented { display: flex; border: 4px solid var(--ink); box-shadow: var(--sh-sm); background: var(--panel-2); }
 .segmented button {
   flex: 1;
@@ -458,16 +555,69 @@ p { margin: 0; }
 }
 
 /* ---------- lists ---------- */
-.list { display: flex; flex-direction: column; gap: 12px; }
+.list { display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+.hint { display: flex; gap: 10px; align-items: flex-start; font-size: 19px; line-height: 1.15; color: var(--muted); }
+.hint svg { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--yellow); stroke-width: 2.5; stroke-linecap: square; }
+/* One row that opens something: the gun, the match settings. The label on its right says what. */
+.tile {
+  appearance: none;
+  display: flex;
+  align-items: stretch;
+  min-height: 60px;
+  margin-right: 4px;
+  padding: 0;
+  background: #0d0b24;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: var(--sh-sm);
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 80ms, box-shadow 80ms;
+}
+.tile:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+.tile .gun-preview { width: 84px; height: auto; flex: none; align-self: center; margin-left: 8px; }
+.tile-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 10px; font-size: 19px; line-height: 1.05; }
+.tile-name { font: 11px/1.3 var(--pixel); text-transform: uppercase; color: var(--accent); }
+.tile-action {
+  flex: none;
+  width: 88px;
+  display: grid;
+  place-items: center;
+  padding: 2px 4px 0;
+  border-left: 3px solid var(--ink);
+  background: var(--panel-2) repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.2) 2px 4px);
+  font: 9px/1.5 var(--pixel);
+  text-align: center;
+  text-transform: uppercase;
+}
 .list-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
+  min-height: 62px;
+  padding: 7px 10px;
   background: var(--panel-2);
   border: 3px solid var(--ink);
   box-shadow: var(--sh-sm);
 }
+.list-item .input { padding: 7px 10px 5px; font-size: 23px; box-shadow: none; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.icon-btn svg { width: 18px; height: 18px; stroke-width: 2.5; stroke-linecap: square; }
 .player-name { font-size: 25px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slot-badge {
   width: 42px;
@@ -481,8 +631,8 @@ p { margin: 0; }
   font: 11px/1 var(--pixel);
   color: var(--faint);
 }
-.slot-badge.on.seat-0 { background: var(--lime); color: var(--ink); }
-.slot-badge.on.seat-1 { background: var(--cyan); color: var(--ink); }
+.slot-badge.on.seat-0, .seat-0 .slot-badge.on { background: var(--lime); color: var(--ink); }
+.slot-badge.on.seat-1, .seat-1 .slot-badge.on { background: var(--cyan); color: var(--ink); }
 .slot-badge.mini { display: inline-grid; width: 30px; height: 26px; margin-right: 10px; font-size: 8px; vertical-align: 3px; }
 .tag {
   font: 8px/1 var(--pixel);
@@ -497,10 +647,13 @@ p { margin: 0; }
 .dot { width: 12px; height: 12px; flex: none; background: var(--faint); border: 2px solid var(--ink); }
 .dot.on { background: var(--lime); }
 
+.code-row { display: flex; gap: 14px; padding-right: 6px; }
+.code-row .btn { padding-inline: 12px; }
 .code-display {
-  font: 44px/1 var(--pixel);
-  letter-spacing: 0.18em;
-  padding: 26px 0 20px 0.18em;
+  flex: 1;
+  font: 28px/1 var(--pixel);
+  letter-spacing: 0.14em;
+  padding: 16px 0 10px 0.14em;
   text-align: center;
   background: var(--lime);
   color: var(--ink);
@@ -522,13 +675,36 @@ table.score td { padding: 10px 6px 8px; border-bottom: 2px solid var(--line); te
 table.score tr:last-child td { border-bottom: 0; }
 table.score tr.me td { color: var(--lime); }
 
+/* The final score, side by side, winner first. */
+.final { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-right: 4px; }
+.final-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px 6px 9px;
+  background: var(--panel-2);
+  border: 3px solid var(--ink);
+  box-shadow: var(--sh-sm);
+}
+.final-name { max-width: 100%; font-size: 22px; line-height: 1.05; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.final-side b { font: 36px/1 var(--pixel); }
+.final-side.seat-0 b { color: var(--lime); }
+.final-side.seat-1 b { color: var(--cyan); }
+.final-unit { font-size: 19px; line-height: 1; color: var(--muted); }
+/* Your last kill, as big as the space above the buttons allows. */
+.last { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.last figcaption { font: 9px/1.3 var(--pixel); text-transform: uppercase; color: var(--faint); }
+.last img { height: clamp(110px, 100dvh - 392px, 300px); aspect-ratio: 1; object-fit: cover; border: 4px solid var(--ink); box-shadow: 6px 6px 0 var(--magenta); background: var(--panel); }
+@media (orientation: landscape) and (min-width: 560px) { .last img { height: clamp(110px, 100dvh - 140px, 380px); } }
+
 /* The scoreboard's highlights: two tiles a row, the label above the value. */
 .highlights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .highlights > div { border: 3px solid var(--ink); background: rgba(0, 0, 0, 0.25); padding: 10px 10px 9px; min-width: 0; }
 .highlights dt { font: 9px/1.3 var(--pixel); text-transform: uppercase; color: var(--yellow); margin-bottom: 6px; }
 .highlights dd { margin: 0; font-size: 21px; line-height: 1.15; overflow-wrap: anywhere; }
 .highlights small { display: block; font-size: 17px; color: var(--muted); margin-top: 2px; }
-.killcam.last-kill { align-self: center; box-shadow: 6px 6px 0 var(--magenta); }
 
 /* ---------- camera stage and HUD ---------- */
 .stage {
@@ -764,8 +940,8 @@ table.score tr.me td { color: var(--lime); }
 @keyframes tumble { to { transform: rotate(900deg); } }
 /* A grenade lands and sits there blinking until its fuse runs out. */
 .thrown.frag { animation: throw-frag var(--flight) steps(10) forwards, gone 1ms linear var(--fuse) forwards; }
-.thrown.frag svg { animation: tumble var(--flight) steps(10) forwards, blink 240ms steps(1) var(--flight) infinite; }
-@keyframes blink { 50% { opacity: 0.35; } }
+.thrown.frag svg { animation: tumble var(--flight) steps(10) forwards, frag-blink 240ms steps(1) var(--flight) infinite; }
+@keyframes frag-blink { 50% { opacity: 0.35; } }
 @keyframes throw-frag {
   0% { transform: translate(-22vw, 30vh) scale(1.5); }
   45% { transform: translate(-12vw, -9vh) scale(0.95); }
@@ -913,7 +1089,7 @@ table.score tr.me td { color: var(--lime); }
   align-items: center;
   justify-content: center;
   gap: 18px;
-  padding: calc(24px + var(--safe-top)) 20px calc(24px + var(--safe-bottom));
+  padding: calc(24px + var(--safe-top)) calc(20px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(20px + var(--safe-left));
   text-align: center;
   z-index: 5;
 }
@@ -932,6 +1108,14 @@ table.score tr.me td { color: var(--lime); }
   box-shadow: 6px 6px 0 var(--red);
   background: var(--panel);
 }
+/* Sideways, the photo goes beside the words. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .cover { gap: 12px; }
+  .cover.down { display: grid; grid-template-columns: auto minmax(0, 300px); grid-template-rows: 1fr auto auto 1fr; justify-content: center; column-gap: 28px; text-align: left; }
+  .cover.down .title { align-self: end; }
+  .cover.down .kicker { align-self: start; grid-row: 4; }
+  .cover.down .killcam { grid-area: 1 / 1 / 5 / 2; align-self: center; width: min(62dvh, 240px); }
+}
 .killcam-empty { display: grid; place-items: center; color: var(--muted); font-size: 20px; }
 .menu {
   position: absolute;
@@ -941,7 +1125,7 @@ table.score tr.me td { color: var(--lime); }
   background: var(--panel);
   border-bottom: 4px solid var(--ink);
   box-shadow: 0 6px 0 rgba(0, 0, 0, 0.4);
-  padding: calc(16px + var(--safe-top)) 16px 20px;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) 20px calc(16px + var(--safe-left));
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -964,11 +1148,12 @@ table.score tr.me td { color: var(--lime); }
 
 /* ---------- the armory ---------- */
 /* Each gun brings its accent colour as --accent. */
-.display { background: var(--panel); border: 4px solid var(--ink); box-shadow: var(--sh); }
+.page.fit > .display { flex: 1 1 auto; max-height: 560px; display: flex; flex-direction: column; margin-right: 6px; background: var(--panel); border: 4px solid var(--ink); box-shadow: var(--sh); }
 .display-stage {
   position: relative;
   overflow: hidden;
-  height: 168px;
+  flex: 1 1 96px;
+  min-height: 96px;
   display: grid;
   place-items: center;
   border-bottom: 4px solid var(--ink);
@@ -979,7 +1164,7 @@ table.score tr.me td { color: var(--lime); }
 }
 /* Scanlines over the case, like the cabinet screen. */
 .display-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.3) 2px 3px); }
-.display-stage .gun-preview { width: min(320px, 100%); height: auto; filter: drop-shadow(0 10px 0 rgba(5, 4, 15, 0.55)); }
+.display-stage .gun-preview { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 10px 0 rgba(5, 4, 15, 0.55)); }
 .gun-preview { display: block; shape-rendering: crispEdges; overflow: visible; }
 .gun-preview.kick { animation: preview-kick 200ms steps(3); }
 .preview-flash { opacity: 0; animation: gun-flash 90ms steps(1, end); }
@@ -988,27 +1173,55 @@ table.score tr.me td { color: var(--lime); }
   30% { transform: translate(-10px, -3px) rotate(-4deg); }
   100% { transform: none; }
 }
-.display-body { padding: 16px 14px; display: flex; flex-direction: column; gap: 14px; }
+.display-body { flex: none; padding: 12px; display: flex; flex-direction: column; gap: 11px; }
 .display-title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.display-title h1 { color: var(--accent); margin-right: 4px; }
+.display-title h1 { font-size: 18px; color: var(--accent); margin-right: 4px; }
 .display-blurb { font-size: 21px; line-height: 1.2; }
 .display-actions .btn { padding: 14px 10px 12px; font-size: 11px; white-space: nowrap; }
-.stats-list { display: flex; flex-direction: column; gap: 9px; }
+.stats-list { display: flex; flex-direction: column; gap: 6px; }
 .stat { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 10px; }
 .stat-label { font: 8px/1.3 var(--pixel); letter-spacing: 0.04em; text-transform: uppercase; color: var(--faint); }
 .stat-bar { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; height: 14px; }
 .stat-bar i { display: block; background: var(--panel-2); border: 2px solid var(--ink); }
 .stat-bar i.on { background: var(--accent); }
 .stat-value { font: 19px/1 var(--term); min-width: 78px; text-align: right; }
-.gun-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.display-mode { font-size: 18px; line-height: 1.1; }
+@media (orientation: landscape) and (max-height: 480px) {
+  .page.fit .display-stage { flex-basis: 70px; min-height: 70px; }
+  .display-body { padding: 8px 10px 12px; gap: 7px; }
+  .stats-list { gap: 2px; }
+  .display-actions .btn { padding-inline: 4px; gap: 6px; font-size: 10px; }
+  .armory .gun-tile { padding-inline: 5px; }
+  .armory .gun-tile-name { font-size: 8px; }
+}
+/* Upright, the guns are a strip that scrolls sideways, running off the screen's edges. */
+.gun-grid {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--side));
+  padding: 0 var(--side) 6px;
+}
+.gun-grid::-webkit-scrollbar { display: none; }
+.gun-grid .gun-tile { flex: none; width: 112px; }
+@media (max-height: 600px) { .display-blurb { display: none; } }
+/* Sideways, all six sit beside the display case. */
+@media (orientation: landscape) and (min-width: 560px) {
+  .page.fit.armory { grid-template: 'bar show' auto 'guns show' minmax(min-content, 1fr) / minmax(0, 1fr) minmax(0, 1fr); row-gap: 12px; }
+  .armory .bar { grid-area: bar; }
+  .page.fit > .display { grid-area: show; max-height: none; }
+  .gun-grid { grid-area: guns; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; margin: 0; padding: 0 4px 0 0; }
+  .gun-grid .gun-tile { width: auto; justify-content: center; }
+}
 .gun-tile {
   appearance: none;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  padding: 10px 10px 12px;
+  gap: 5px;
+  padding: 7px 8px 8px;
   background: var(--panel);
   color: var(--text);
   border: 4px solid var(--ink);
@@ -1022,7 +1235,7 @@ table.score tr.me td { color: var(--lime); }
 .gun-tile .gun-preview { width: 100%; height: auto; margin-bottom: 2px; }
 .gun-tile:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
 .gun-tile.on { background: var(--panel-2); outline: 3px solid var(--accent); outline-offset: -7px; }
-.gun-tile-name { font: 10px/1.3 var(--pixel); text-transform: uppercase; color: var(--accent); }
+.gun-tile-name { font: 9px/1.3 var(--pixel); text-transform: uppercase; color: var(--accent); }
 .gun-tile-kind { font: 18px/1 var(--term); color: var(--muted); }
 .gun-tile-badge {
   position: absolute;
@@ -1035,26 +1248,11 @@ table.score tr.me td { color: var(--lime); }
   border: 2px solid var(--ink);
   padding: 3px 4px 2px;
 }
-/* The equipped gun on the home screen and in the lobby. */
-.loadout {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  background: #0d0b24;
-  border: 3px solid var(--ink);
-  box-shadow: inset 0 0 0 2px #24204a;
-  color: var(--text);
-  text-decoration: none;
-}
-.loadout .gun-preview { width: 132px; height: auto; flex: none; }
-.loadout-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.loadout-name { font: 12px/1.3 var(--pixel); text-transform: uppercase; color: var(--accent); }
 .tag.gun-tag { display: inline-flex; align-items: center; gap: 5px; background: var(--accent); }
 .tag.gun-tag svg { width: 10px; height: 10px; stroke-width: 3; margin-top: -1px; }
 
 @media (prefers-reduced-motion: reduce) {
   .thrown { display: none; }
   .stage, .low-health, .cover.down { animation: none !important; }
-  .gun *, .gun-preview, .preview-flash, .tracer, .stars, .grid-floor, .crt-beam, .bulbs, .attract, .attract *, .deck *, .ticker-track, .blink-dot { animation: none !important; }
+  .gun *, .gun-preview, .preview-flash, .tracer, .stars, .grid-floor, .crt-beam, .bulbs, .attract, .attract *, .deck * { animation: none !important; }
 }

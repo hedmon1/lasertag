@@ -12,7 +12,10 @@
 //   A second match with fresh players: Ann's camera films Bob further back with the crosshair on
 //   his head, and two pistol headshots take him out.
 //
-// The two matches share nothing, so they run at the same time; each prints its own report.
+//   In a third game, every menu is checked at six screen sizes (screens.mjs).
+//
+// The games share nothing, so they run at the same time; each prints its own report. To run only
+// some of them: E2E=screens npm run test:e2e (or main, headshots; commas for several).
 //
 // Run with `npm run test:e2e` (starts the Auth and Database emulators around this script).
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -22,6 +25,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { makeVideo } from './make-video.mjs';
+import { misfits, screensMatch, scoreboardParts } from './screens.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '../..');
@@ -90,13 +94,27 @@ async function player(name, videoFile) {
 
 /** From the lobby: Change gun, pick `name` in the Armory, equip it and come back. */
 async function pickGun(page, name) {
-  await page.getByRole('button', { name: 'Change gun' }).click();
+  await page.getByRole('link', { name: 'Change gun' }).click();
   await page.waitForURL(/#\/armory/, { timeout: 8000 });
   await page.getByRole('button', { name: new RegExp(`^${name} `) }).click();
   await page.getByRole('button', { name: 'Equip', exact: true }).click();
   await page.getByRole('button', { name: 'Equipped', exact: true }).waitFor({ timeout: 3000 });
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByText('Lobby').waitFor({ timeout: 8000 });
+}
+
+/** The host opens Settings, sets the respawn time to 5 s and closes it. */
+async function quickRespawn(page) {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('group', { name: 'Respawn time' }).getByRole('button', { name: '5 s' }).click();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByText('5 s respawn').waitFor({ timeout: 5000 });
+}
+
+/** Checks that everything that matters on the scoreboard is on its first screen. */
+async function scoreboardFits(page, who, parts) {
+  const bad = await misfits(page, `scoreboard-${who}`, parts);
+  check(bad.length === 0, bad.length ? `The scoreboard doesn't fit:\n         ${bad.join('\n         ')}` : `The scoreboard fits every screen (${who})`);
 }
 
 /** Ann creates a game, Bob joins, the respawn time is 5 s, and the countdown runs out. */
@@ -106,7 +124,7 @@ async function startMatch(A, B) {
   await A.getByRole('button', { name: 'Create game' }).click();
   await A.waitForURL(/#\/g\/[A-Z]{4}$/, { timeout: 15000 });
   const code = A.url().split('/').pop();
-  await A.getByRole('group', { name: 'Respawn time' }).getByRole('button', { name: '5 s' }).click();
+  await quickRespawn(A);
   await B.goto(`${APP}#/`);
   await B.getByLabel('Your name').fill('Bob');
   await B.getByLabel('Game code').fill(code);
@@ -149,6 +167,7 @@ async function reds(page) {
 
 /** A scoreboard row's cells: player, K, D, hits, accuracy, heads, nades. */
 async function row(page, name) {
+  if (!(await page.locator('table.score').count())) await page.getByRole('button', { name: 'Stats' }).click();
   const rows = await page.locator('table.score tbody tr').allInnerTexts();
   return rows.map((r) => r.split('\t').map((c) => c.trim())).find((c) => c[0].endsWith(name)) ?? [];
 }
@@ -181,10 +200,13 @@ async function main() {
   const headVideo = makeVideo('head', join(here, 'fixtures', 'head.y4m')); // Bob's head under the crosshair
   const vite = await startVite();
   try {
-    await Promise.all([
-      match('main', personVideo, emptyVideo, mainMatch),
-      match('headshots', headVideo, emptyVideo, headshotMatch),
-    ]);
+    const only = process.env.E2E?.split(',');
+    const games = [
+      ['main', personVideo, emptyVideo, mainMatch],
+      ['headshots', headVideo, emptyVideo, headshotMatch],
+      ['screens', emptyVideo, emptyVideo, (A, B) => screensMatch(A, B, { app: APP, check, say })],
+    ];
+    await Promise.all(games.filter(([name]) => !only || only.includes(name)).map((m) => match(...m)));
   } finally {
     vite.kill();
   }
@@ -201,7 +223,7 @@ async function mainMatch(A, B, { bob }) {
   const code = A.url().split('/').pop();
   step(`Ann created game ${code}`);
   check(await A.getByRole('button', { name: 'Start game' }).isDisabled(), 'Start waits for a second player');
-  await A.getByRole('group', { name: 'Respawn time' }).getByRole('button', { name: '5 s' }).click();
+  await quickRespawn(A);
 
   await B.goto(`${APP}#/`);
   await B.getByLabel('Your name').fill('Bob');
@@ -239,6 +261,15 @@ async function mainMatch(A, B, { bob }) {
   await A.locator('.aim-name').filter({ hasText: 'Bob' }).waitFor({ timeout: 10000 });
   check(true, "Ann's crosshair locks on and names Bob");
   check(!(await B.locator('.aim-name').isVisible()), "Bob's crosshair stays unlocked (nobody in his view)");
+  // Turning the phone changes the shape of the camera's picture, which the video reports as a resize.
+  const turned = await A.evaluate(() => {
+    const { video, pipeline } = window.__ltRig;
+    const had = pipeline.frames.length;
+    video.dispatchEvent(new Event('resize'));
+    return [had, pipeline.frames.length];
+  });
+  const relocked = await A.waitForFunction(() => window.__ltRig.pipeline.frames.some((f) => f.boxes.length), null, { timeout: 5000 }).then(() => true, () => false);
+  check(turned[0] > 0 && turned[1] === 0 && relocked, `Turning the phone drops what the AI saw before (${turned[0]} frames), and it finds Bob again`);
   await A.screenshot({ path: join(out, 'ann-aiming.png') });
 
   say('Shooting');
@@ -373,6 +404,13 @@ async function mainMatch(A, B, { bob }) {
   await B.getByTestId('scoreboard').waitFor({ timeout: 8000 });
   const heading = await A.locator('h1').textContent();
   check(heading === 'Ann wins', `Scoreboard heading: "${heading}"`);
+  const final = (await A.getByTestId('final').innerText()).replace(/\s+/g, ' ');
+  check(final === 'Ann 1 kill Bob 0 kills', `The final score is on the first screen ("${final}")`);
+  await A.getByRole('button', { name: 'Play again' }).waitFor({ timeout: 8000 });
+  await scoreboardFits(A, 'winner', scoreboardParts(A, { host: true, kill: true }));
+  await scoreboardFits(B, 'loser', scoreboardParts(B, { host: false }));
+  await A.getByRole('button', { name: 'Stats' }).click();
+  await B.getByRole('button', { name: 'Stats' }).click();
   const annRow = await A.locator('table.score tbody tr').first().innerText();
   const cells = annRow.split('\t').map((s) => s.trim());
   check(cells[0].endsWith('Ann') && cells[1] === '1' && cells[2] === '0' && cells[3] === '4', `Ann: 1 kill, 0 deaths, 4 hits (${cells.join(' | ')})`);
@@ -380,6 +418,8 @@ async function mainMatch(A, B, { bob }) {
   const bc = bobRow.split('\t').map((s) => s.trim());
   check(bc[0].endsWith('Bob') && bc[1] === '0' && bc[2] === '1' && bc[3] === '0' && bc[4] === '0%', `Bob: 0 kills, 1 death, 0 hits from 1 shot (${bc.join(' | ')})`);
   await A.screenshot({ path: join(out, 'scoreboard.png') });
+
+  await A.getByRole('button', { name: 'Close' }).click();
 
   say('Play again');
   await A.getByRole('button', { name: 'Play again' }).click();
@@ -458,7 +498,7 @@ async function mainMatch(A, B, { bob }) {
   await B.getByTestId('scoreboard').waitFor({ timeout: 8000 });
   const row2 = await row(A, 'Ann');
   check(row2[1] === '1' && row2[3] === '8' && row2[6] === '1', `The database recorded 8 SMG hits, the kill and the grenade (${row2.join(' | ')})`);
-  const hl = await A.getByTestId('highlights').innerText().catch(() => '');
+  const hl = await A.locator('dialog .highlights').innerText().catch(() => '');
   check(/Longest hit/i.test(hl) && /Ann · \d+\.\d m/.test(hl) && /Stinger/.test(hl), `The highlights name Ann's longest hit and her gun (${hl.replace(/\s+/g, ' ')})`);
   const annCam = await A.getByTestId('last-kill').getAttribute('src').catch(() => null);
   check(annCam?.startsWith('data:image/jpeg;base64,') && (await B.getByTestId('last-kill').count()) === 0, "Ann's scoreboard shows her last kill; Bob, with no kills, gets none");
@@ -493,6 +533,11 @@ async function headshotMatch(A2, B2) {
   await fire2.dispatchEvent('pointerdown');
   await B2.getByTestId('eliminated').waitFor({ timeout: 8000 });
   const elim2 = await B2.getByTestId('eliminated').textContent();
+  await B2.locator('img.killcam').waitFor({ timeout: 8000 });
+  const downFits = await B2.getByTestId('eliminated').evaluate((c) => [...c.children].every((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }));
+  check(downFits, 'Sideways, the elimination photo sits beside the words and all of it fits');
+  await B2.waitForTimeout(700);
+  await B2.screenshot({ path: join(out, 'bob-eliminated-landscape.png') });
   check(/Eliminated by Ann/.test(elim2 ?? '') && /Blip headshot/.test(elim2 ?? ''), 'The second headshot takes Bob out, and he sees "Blip headshot"');
   await A2.waitForTimeout(400);
   const a2 = await A2.evaluate(() => window.__ltSounds.slice());
@@ -504,7 +549,7 @@ async function headshotMatch(A2, B2) {
   await A2.getByTestId('scoreboard').waitFor({ timeout: 8000 });
   const row3 = await row(A2, 'Ann');
   check(row3[1] === '1' && row3[3] === '2' && row3[5] === '2' && row3[6] === '0', `The scoreboard counts 2 hits, both headshots, and the kill (${row3.join(' | ')})`);
-  const hl2 = await A2.getByTestId('highlights').innerText().catch(() => '');
+  const hl2 = await A2.locator('dialog .highlights').innerText().catch(() => '');
   check(/Most headshots/i.test(hl2) && /Ann · 2 headshots/.test(hl2), `The highlights give Ann the most headshots (${hl2.replace(/\s+/g, ' ')})`);
   await A2.screenshot({ path: join(out, 'scoreboard-headshots.png'), fullPage: true });
 }

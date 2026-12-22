@@ -12,12 +12,15 @@ const MAX_MAG = Math.max(...GUNS.map((g) => g.magazine));
 const FULL_RANGE_M = 40;
 
 const MODE: Record<Gun['mode'], (g: Gun) => string> = {
-  semi: () => 'One shot per pull',
-  auto: () => 'Hold Fire for automatic',
+  semi: () => 'Single shot',
+  auto: () => 'Hold to fire',
   burst: (g) => `${g.burst!.count}-round burst`,
 };
 
-/** Pick a gun: a display case for the one you are looking at, and every gun below it. */
+/**
+ * Pick a gun: a display case for the one you are looking at, and every gun in a strip under it
+ * (sideways: a grid beside it).
+ */
 export function Armory() {
   const { query } = useRoute();
   const back = query.get('back') ?? '';
@@ -25,13 +28,20 @@ export function Armory() {
   const [viewing, setViewing] = useState<GunId>(equipped);
   const [kick, setKick] = useState(0);
   const timers = useRef<number[]>([]);
-  const display = useRef<HTMLElement>(null);
+  const guns = useRef<HTMLDivElement>(null);
   const g = gunById(viewing);
 
   useEffect(() => {
     loadGunSounds([viewing]);
   }, [viewing]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  // The strip scrolls sideways: keep the gun you are looking at in it, also after turning the phone.
+  useEffect(() => {
+    const show = () => guns.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    show();
+    window.addEventListener('resize', show);
+    return () => window.removeEventListener('resize', show);
+  }, [viewing]);
 
   /** Plays the gun as it fires: one shot, a burst, or a short automatic string. */
   function testFire() {
@@ -58,13 +68,13 @@ export function Armory() {
   const rate = shotsPerSecond(g);
   const isEquipped = equipped === g.id;
   return (
-    <main className="page armory">
-      <div className="row">
+    <main className="page fit armory">
+      <div className="bar">
+        <div className="brand">Armory</div>
         <button className="btn btn-small" onClick={() => go(back)}><ArrowLeft />Back</button>
-        <div className="brand grow" style={{ textAlign: 'right' }}>Armory</div>
       </div>
 
-      <section ref={display} className="display" style={{ '--accent': g.color } as CSSProperties} aria-label={`${g.name}, ${g.kind}`}>
+      <section className="display" style={{ '--accent': g.color } as CSSProperties} aria-label={`${g.name}, ${g.kind}`}>
         <div className="display-stage">
           <GunPreview key={kick} id={g.id} w={320} h={140} className={kick ? 'kick' : ''} flash={kick > 0} />
         </div>
@@ -81,7 +91,7 @@ export function Armory() {
             <StatBar label="Range" value={g.rangeM ? `${g.rangeM} m` : 'Any'} frac={g.rangeM ? g.rangeM / FULL_RANGE_M : 1} />
             <StatBar label="Magazine" value={String(g.magazine)} frac={g.magazine / MAX_MAG} />
           </div>
-          <p className="small muted">
+          <p className="small muted display-mode">
             {MODE[g.mode](g)} · Reload {(g.reloadMs / 1000).toFixed(1)} s · Scope {g.scope}x
           </p>
           <div className="row display-actions">
@@ -94,21 +104,16 @@ export function Armory() {
         </div>
       </section>
 
-      <div className="gun-grid" role="group" aria-label="Guns">
+      <div ref={guns} className="gun-grid" role="group" aria-label="Guns">
         {GUNS.map((x) => (
           <button
             key={x.id}
             className={`gun-tile${x.id === viewing ? ' on' : ''}`}
             style={{ '--accent': x.color } as CSSProperties}
             aria-pressed={x.id === viewing}
-            onClick={() => {
-              setViewing(x.id);
-              // The case is above the grid: bring it back into view to show the pick.
-              const top = display.current?.getBoundingClientRect().top ?? 0;
-              if (top < 0) display.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-            }}
+            onClick={() => setViewing(x.id)}
           >
-            <GunPreview id={x.id} w={150} h={66} />
+            <GunPreview id={x.id} w={104} h={56} />
             <span className="gun-tile-name">{x.name}</span>
             <span className="gun-tile-kind">{x.kind}</span>
             {x.id === equipped && <span className="gun-tile-badge">Equipped</span>}

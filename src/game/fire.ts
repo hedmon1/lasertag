@@ -26,13 +26,18 @@ const KILLCAM_PX = 360;
 
 /**
  * The detector's frames around a press: the ones from before it (a stall would otherwise age
- * them out), the press frame itself, then the frames just after it.
+ * them out), the press frame itself, then the frames just after it. `width` and `height` are the
+ * shape they were filmed in: if the phone is turned mid-shot, later frames have another shape and
+ * are left out.
  */
-async function framesAround(pipeline: PeoplePipeline, time: number): Promise<PeopleFrame[]> {
+async function framesAround(pipeline: PeoplePipeline, video: HTMLVideoElement, time: number): Promise<{ frames: PeopleFrame[]; width: number; height: number }> {
+  const width = video.videoWidth, height = video.videoHeight;
   const before = pipeline.frames.slice();
-  pipeline.detectNow();
+  const pressed = pipeline.detectNow();
   await pipeline.waitForFrameAfter(time + SHOT_WINDOW_AFTER_MS, SHOT_WINDOW_AFTER_MS + 160);
-  return [...before, ...pipeline.frames.filter((f) => !before.includes(f))];
+  const turned = video.videoWidth !== width || video.videoHeight !== height;
+  const after = turned ? (pressed ? [pressed] : []) : pipeline.frames.filter((f) => !before.includes(f));
+  return { frames: [...before, ...after], width, height };
 }
 
 /** Kill cam: grabs the middle of the view now; encodes it only if asked (the shot eliminated someone). */
@@ -53,25 +58,24 @@ function grabKillcam(video: HTMLVideoElement): () => string | null {
 
 export async function fire(o: FireOptions): Promise<FireResult> {
   const fireTime = performance.now();
-  const vw = o.video.videoWidth, vh = o.video.videoHeight;
   const killcam = grabKillcam(o.video);
-  const frames = await framesAround(o.pipeline, fireTime);
-  const outcome = resolveShot({ aim: { x: vw / 2, y: vh / 2 }, fireTime, frames, frameWidth: vw, frameHeight: vh, zoom: o.frameZoom, hitWidth: o.hitWidth, rangeM: o.rangeM });
+  const { frames, width, height } = await framesAround(o.pipeline, o.video, fireTime);
+  const outcome = resolveShot({ aim: { x: width / 2, y: height / 2 }, fireTime, frames, frameWidth: width, frameHeight: height, zoom: o.frameZoom, hitWidth: o.hitWidth, rangeM: o.rangeM });
   return { outcome, fireTime, killcam };
 }
 
 /** A flashbang: did it catch anyone in view? */
 export async function throwFlash(o: Pick<FireOptions, 'pipeline' | 'video' | 'frameZoom'>): Promise<ShotOutcome> {
   const throwTime = performance.now();
-  const frames = await framesAround(o.pipeline, throwTime);
-  return resolveFlash({ throwTime, frames, frameWidth: o.video.videoWidth, frameHeight: o.video.videoHeight, zoom: o.frameZoom, rangeM: FLASH.rangeM });
+  const { frames, width, height } = await framesAround(o.pipeline, o.video, throwTime);
+  return resolveFlash({ throwTime, frames, frameWidth: width, frameHeight: height, zoom: o.frameZoom, rangeM: FLASH.rangeM });
 }
 
 /** A grenade going off now: did the blast catch anyone in view? */
 export async function blast(o: Pick<FireOptions, 'pipeline' | 'video' | 'frameZoom'>): Promise<FireResult> {
   const fireTime = performance.now();
   const killcam = grabKillcam(o.video);
-  const frames = await framesAround(o.pipeline, fireTime);
-  const outcome = resolveBlast({ throwTime: fireTime, frames, frameWidth: o.video.videoWidth, frameHeight: o.video.videoHeight, zoom: o.frameZoom, rangeM: GRENADE.far.m });
+  const { frames, width, height } = await framesAround(o.pipeline, o.video, fireTime);
+  const outcome = resolveBlast({ throwTime: fireTime, frames, frameWidth: width, frameHeight: height, zoom: o.frameZoom, rangeM: GRENADE.far.m });
   return { outcome, fireTime, killcam };
 }

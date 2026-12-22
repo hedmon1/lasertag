@@ -57,14 +57,21 @@ export class PeoplePipeline {
   start() {
     if (this.running) return;
     this.running = true;
+    this.video.addEventListener('resize', this.onTurn);
     this.loop();
   }
 
   stop() {
     this.running = false;
+    this.video.removeEventListener('resize', this.onTurn);
     for (const w of this.waiters) w.resolve();
     this.waiters = [];
   }
+
+  /** The phone was turned, so the camera's picture changed shape: boxes from before no longer line up. */
+  private onTurn = () => {
+    this.frames = [];
+  };
 
   /** Resolves once a frame captured after `time` has been processed, or after `timeoutMs`. */
   waitForFrameAfter(time: number, timeoutMs: number): Promise<void> {

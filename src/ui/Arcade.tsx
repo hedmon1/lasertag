@@ -39,7 +39,8 @@ function Reticle({ color }: { color: string }) {
 export function AttractScene() {
   return (
     <svg className="attract" viewBox="0 0 320 150" aria-hidden>
-      <rect width="320" height="150" fill="#07061a" />
+      {/* The sky, floor and grid run well past the drawing, to fill a screen of any shape. */}
+      <rect x="-800" y="-800" width="1920" height="1750" fill="#07061a" />
       <g fill="#f6f3ff" opacity="0.7">
         <rect x="104" y="34" width="2" height="2" />
         <rect x="150" y="22" width="2" height="2" />
@@ -47,9 +48,9 @@ export function AttractScene() {
         <rect x="222" y="28" width="2" height="2" />
         <rect x="128" y="52" width="2" height="2" />
       </g>
-      <rect y="118" width="320" height="32" fill="#120f33" />
+      <rect x="-800" y="118" width="1920" height="832" fill="#120f33" />
       <g stroke="#26e0ff" strokeOpacity="0.35" strokeWidth="1">
-        <path d="M0 118H320M0 124H320M0 132H320M0 143H320" />
+        <path d="M-800 118H1120M-800 124H1120M-800 132H1120M-800 143H1120" />
         <path d="M160 118L160 150M130 118L70 150M100 118L-20 150M190 118L250 150M220 118L340 150" />
       </g>
 

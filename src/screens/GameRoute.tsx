@@ -59,7 +59,7 @@ export function GameRoute({ code }: { code: string }) {
 
 function Message({ title, body }: { title: string; body: string }) {
   return (
-    <main className="page">
+    <main className="page fit message">
       <h1>{title}</h1>
       {body && <p className="muted">{body}</p>}
       <a className="btn" href="#/"><House />Home</a>
@@ -73,8 +73,11 @@ function JoinPanel({ code, g }: { code: string; g: GameView }) {
   const [busy, setBusy] = useState(false);
   const count = useMemo(() => Object.keys(g.players).length, [g.players]);
   return (
-    <main className="page">
-      <div className="brand">Game {code}</div>
+    <main className="page fit join">
+      <div className="bar">
+        <div className="brand">Game {code}</div>
+        <button className="btn btn-quiet btn-small" onClick={() => go('')}><X />Cancel</button>
+      </div>
       <h1>Join this game</h1>
       {count > 0 && <p className="muted">{count} already in.</p>}
       <label>
@@ -102,7 +105,6 @@ function JoinPanel({ code, g }: { code: string; g: GameView }) {
         {busy ? 'Joining…' : 'Join'}
       </button>
       {error && <div className="error">{error}</div>}
-      <button className="btn btn-quiet" onClick={() => go('')}><X />Cancel</button>
     </main>
   );
 }

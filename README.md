@@ -55,7 +55,15 @@ The **Grenade** button sits beside Flash (or the G key). It lights up red when s
 
 Server rules: the throw stamps the time (the recharge, and the other phone's warning). A grenade hit is accepted only from 1 s to 4 s after your last throw, with the damage matching the distance (60 up to 5 m, 35 up to 12 m, refused beyond), on a live, alive, unprotected opponent. It marks that throw as used in the same write, so one grenade can hit only once, and it doesn't touch your gun's cooldown. `src/game/grenade.ts` has the numbers.
 
+## The menus
+
+Every menu works upright and sideways, and its important buttons are on the first screen, so you never scroll to start a game. Upright is one column, sideways is two. Anything that doesn't fit opens from a button: **Help** on the home screen (how to play and the Range test), **Settings** in the lobby, **Stats** on the scoreboard.
+
+If you turn the phone during a match, the AI starts fresh on the camera's new shape. A shot taken as you turn is only checked against frames from before the turn.
+
 ## The scoreboard
+
+The first screen shows who won, the score and your last kill. **Stats** opens the full table and the highlights.
 
 Kills, deaths, gun hits, accuracy (gun hits per trigger pull, so grenades don't count), headshots and grenade hits for each player. Under it, the match **highlights**: the longest hit (who, how far, which gun), the most headshots, the best streak (kills in a row without dying, two or more) and the most grenade kills. A tie names both players. Each one only shows if someone earned it.
 
@@ -168,10 +176,10 @@ Each player picks a gun in the Armory before the game (see The guns). **Scope** 
 
 ```bash
 npm run typecheck
-npm test            # 120 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, the flashbang, the grenade, the generated rules file
+npm test            # 131 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, the flashbang, the grenade, the red screen, turning the phone mid-throw, the generated rules file
 npm run test:rules  # 72 database rules tests on the emulator, with two separate signed-in players
 npm run rules       # regenerates database.rules.json after a change to a gun, the flashbang or the grenade
-npm run test:e2e    # two Chrome browsers with fake cameras play a full game on the emulators
+npm run test:e2e    # pairs of Chrome browsers with fake cameras play full games on the emulators (about a minute)
 npm run test:sounds # renders every sound and checks it (no emulators needed)
 ```
 
@@ -183,7 +191,9 @@ It checks a full game. A third player is turned away, and Bob picks the shotgun 
 
 Then grenades. Bob respawns and throws one at the empty room: Ann gets the warning and hears the fuse and the blast, loses no health, and Bob's grenade starts recharging. Ann's Grenade button lights up with Bob in range, and her grenade warns Bob first, then lands over a second later and takes 60 ("Grenade from Ann. 4 m"), with the right sounds on both phones. The scoreboard records the grenade apart from the 8 gun hits, names Ann's longest hit and gun in the highlights, and shows Ann her last kill (and Bob, with none, nothing).
 
-Last, a second match with two fresh players and the head feed: Ann's crosshair turns to HEAD, one pistol headshot takes Bob to 50 ("Headshot by Ann's Blip") with a crowned hit marker, the second takes him out ("Blip headshot"), and the scoreboard and highlights count both headshots.
+At the same time, a second match runs with two fresh players and the head feed: Ann's crosshair turns to HEAD, one pistol headshot takes Bob to 50 ("Headshot by Ann's Blip") with a crowned hit marker, the second takes him out ("Blip headshot"), and the scoreboard and highlights count both headshots.
+
+A third game checks the menus. With the longest names allowed, every important button on Home, the join screen, the lobby, Settings, the Armory (all six guns) and the scoreboard must be fully visible without scrolling, uncovered, clear of the notch and at least 40 px in size. It does this at six sizes: a small and a normal iPhone upright and sideways with Safari's bars showing, one as a full-screen app, and a laptop. Screenshots go to `tests/e2e/out/screens`. To run one game on its own: `E2E=screens npm run test:e2e` (or `main`, `headshots`).
 
 The real AI model was checked separately in Chrome. It loads, runs on the GPU at about 15 checks a second, and finds no one in an empty room. Whether it reliably finds real players can only be checked with real people (see below).
 
@@ -202,6 +212,7 @@ The rules and E2E tests need Java (`brew install openjdk`). If `npm run phones` 
 9. **Headshots:** in Practice with Boxes on, aim at a friend's head at 3 m, 10 m and 20 m. Check that HEAD shows when the crosshair is on their head, and not on their neck or shoulders.
 10. **Grenades:** throw one at a friend who is ready for it. Check they can get out of view on the warning if they move straight away, and can't if they don't. Check 60 up close and 35 from about 8 m.
 11. **Red screen:** get shot by the pistol, then the SMG. It should be impossible to miss, but you should still be able to shoot back. If it's too much or too little, change `peak` and `settle` in `src/game/hurt.ts`.
+12. **Turning the phone:** go through every menu upright and sideways, with Safari's bars showing. In a match, turn the phone and check the crosshair locks on again within a second.
 
 If moving shots miss too often, widen the lag window in `src/game/constants.ts`. If shots beside people count, lower `HIT_WIDTH` in `src/game/personHit.ts`. If headshots land on necks, lower `HEAD.top` there. If the grenade is too easy or too hard to escape, change `GRENADE.fuseMs` in `src/game/grenade.ts` (then `npm run rules`).
 
@@ -228,6 +239,8 @@ src/
   ui/throwables.tsx         what you throw: the shared recharge, button and throw; the grenade's icon and the warning
   ui/flashbang.tsx          the Flash button, the throw, and the white screen
   ui/hurt.tsx               the red screen and the low health edges
+  ui/Sheet.tsx              what opens over a menu: Settings, Stats, Help
+  ui/GunTile.tsx            your gun in one row that opens the Armory (home screen and lobby)
   ui/lastKill.ts            your last kill cam photo, kept on the phone for the scoreboard
   ui/GunPreview.tsx         a gun side-on, for the Armory, home screen and lobby
   ui/Arcade.tsx             the home screen's cabinet art: the demo match and the control deck
