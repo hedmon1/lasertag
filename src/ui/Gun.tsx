@@ -1,16 +1,14 @@
-// The first-person gun at the right edge of the camera view: the equipped gun in a gloved
-// hand, pointing at the crosshair (the 3D models are in gunModel.ts and gunShapes.ts). Each
-// shot kicks it back, cycles its action (slide, bolt, pump or hammer), flashes the muzzle,
-// ejects a casing and sends a tracer into the crosshair. A reload dips the gun for the
-// magazine swap and brings it back up to work the action, timed to that gun's reload.
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { buildGun, FRAME, type GunModel, type Poly } from './gunModel.ts';
-import { SHAPES } from './gunShapes.ts';
-import { gun as gunById, type Gun as GunSpec, type GunId } from '../game/guns.ts';
+// The gun in your hands: the equipped gun in 3D, low on the right and pointing into the scene
+// (ui/viewmodel). Each shot kicks it back, works its action, flashes the muzzle, throws a casing
+// and sends a tracer into the crosshair. A reload dips it for the magazine swap.
+import { useEffect, useRef, useState } from 'react';
+import { gun as gunById, type GunId } from '../game/guns.ts';
+import { FEEL, REST, poseAt, restsAt, type GunEvents } from './viewmodel/pose.ts';
+import type { ViewModel } from './viewmodel/viewmodel.ts';
 
 interface Props {
   gun: GunId;
-  /** Goes up by one per shot; each change plays the shot animation. */
+  /** Goes up by one per shot; each change plays the shot. */
   shots: number;
   reloading: boolean;
   /** Out of ammo: a slide stays locked back. */
@@ -25,94 +23,128 @@ interface Tracer {
   y2: number;
 }
 
-/** How hard each gun kicks (px, px, degrees, ms) and how big its muzzle flash is. */
-const FEEL: Record<GunId, { kick: [number, number, number, number]; flash: number }> = {
-  blip: { kick: [4, 7, 5, 220], flash: 0.65 },
-  stinger: { kick: [2, 4, 2.5, 100], flash: 0.5 },
-  triplet: { kick: [3, 6, 3.5, 150], flash: 0.7 },
-  thumper: { kick: [6, 10, 9, 320], flash: 0.85 },
-  boomstick: { kick: [8, 13, 11, 360], flash: 1.05 },
-  longshot: { kick: [7, 11, 8, 380], flash: 0.95 },
-};
-
-/** When the action cycles after the shot (ms after it, and how long it takes). */
-const CYCLE: Record<GunSpec['sound']['action'], [number, number]> = {
-  slide: [0, 130],
-  hammer: [0, 200],
-  pump: [330, 380],
-  bolt: [420, 560],
-};
-
-const models = new Map<GunId, GunModel>();
-function model(id: GunId): GunModel {
-  let m = models.get(id);
-  if (!m) models.set(id, (m = buildGun(SHAPES[id])));
-  return m;
-}
-
-const px = (n: number) => `${n.toFixed(1)}px`;
-
-// `--gun-w` is its share of a 390 px wide phone, so the barrel lines up with the crosshair on
-// phones (theme.css sizes it).
-function style(g: GunSpec, m: GunModel): CSSProperties {
-  const [kx, ky, kr, kms] = FEEL[g.id].kick;
-  const [delay, ms] = CYCLE[g.sound.action];
-  return {
-    '--gun-w': (m.width / FRAME.w).toFixed(4),
-    '--travel-x': px(m.travel[0]),
-    '--travel-y': px(m.travel[1]),
-    '--pivot': `${px(m.pivot[0])} ${px(m.pivot[1])}`,
-    '--kick-x': px(kx),
-    '--kick-y': px(ky),
-    '--kick-rot': `${kr}deg`,
-    '--kick-ms': `${kms}ms`,
-    '--cycle-delay': `${delay}ms`,
-    '--cycle-ms': `${ms}ms`,
-    '--reload-ms': `${g.reloadMs}ms`,
-  } as CSSProperties;
-}
-
-function Polys({ list }: { list: Poly[] }) {
-  return (
-    <>
-      {list.map((p, i) => (
-        <polygon key={i} points={p.points} fill={p.fill} stroke={p.outline ? 'var(--gun-ink)' : 'none'} strokeWidth="1.6" strokeLinejoin="round" />
-      ))}
-    </>
-  );
-}
-
 /** A shotgun throws a fan of pellets; everything else one round. */
 const SPREAD: Partial<Record<GunId, [number, number][]>> = { boomstick: [[0, 0], [-16, 10], [14, -12]] };
 
+/** Sharper than this costs battery and can't be seen. */
+const MAX_RATIO = 2;
+
+/** Draws the gun while it moves and stops once it rests, so a still gun costs nothing. */
+class Stage {
+  readonly model: ViewModel;
+  events: GunEvents = { shotAt: -Infinity, reloadAt: -Infinity, empty: false };
+  private canvas: HTMLCanvasElement;
+  private box: HTMLElement;
+  private raf = 0;
+  private still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private watch: ResizeObserver;
+
+  constructor(model: ViewModel, canvas: HTMLCanvasElement, box: HTMLElement) {
+    this.model = model;
+    this.canvas = canvas;
+    this.box = box;
+    this.watch = new ResizeObserver(() => this.fit());
+    this.watch.observe(canvas);
+    // A phone can take the graphics memory back while the page is in the background.
+    canvas.addEventListener('webglcontextrestored', this.draw);
+    this.fit();
+  }
+
+  private fit() {
+    const { canvas, box } = this;
+    const screen = box.offsetParent;
+    if (!screen || !canvas.clientWidth || !canvas.clientHeight) return;
+    this.model.resize(
+      { x: box.offsetLeft, y: box.offsetTop, w: canvas.clientWidth, h: canvas.clientHeight },
+      { w: screen.clientWidth, h: screen.clientHeight },
+      box.offsetTop + box.offsetHeight,
+      Math.min(MAX_RATIO, devicePixelRatio),
+    );
+    this.draw();
+  }
+
+  draw = () => {
+    const { id } = this.model;
+    if (id) this.model.draw(this.still ? REST : poseAt(gunById(id), performance.now(), this.events));
+  };
+
+  /** Something happened: draw every frame until it has played out. */
+  play() {
+    cancelAnimationFrame(this.raf);
+    const step = () => {
+      this.draw();
+      const { id } = this.model;
+      if (id && !this.still && performance.now() < restsAt(gunById(id), this.events)) this.raf = requestAnimationFrame(step);
+    };
+    step();
+  }
+
+  stop() {
+    cancelAnimationFrame(this.raf);
+    this.watch.disconnect();
+    this.canvas.removeEventListener('webglcontextrestored', this.draw);
+    this.model.dispose();
+  }
+}
+
 export function Gun({ gun: id, shots, reloading, empty }: Props) {
-  const g = gunById(id);
-  const m = model(g.id);
-  const muzzle = useRef<SVGCircleElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [stage, setStage] = useState<Stage | null>(null);
   const [tracers, setTracers] = useState<Tracer[]>([]);
-  const [kick, setKick] = useState(0);
+  const [kick, setKick] = useState(false);
+
+  // The 3D code loads during the countdown. If it can't run here, the game plays on without a gun.
+  useEffect(() => {
+    let made: Stage | null = null;
+    let gone = false;
+    import('./viewmodel/viewmodel.ts')
+      .then(({ ViewModel }) => {
+        if (gone || !canvas.current || !box.current) return;
+        made = new Stage(new ViewModel(canvas.current), canvas.current, box.current);
+        // Dev builds expose the gun for the E2E test.
+        if (import.meta.env.DEV) (window as unknown as { __ltGun?: Stage }).__ltGun = made;
+        setStage(made);
+      })
+      .catch((e) => console.warn('The 3D gun could not start', e));
+    return () => {
+      gone = true;
+      made?.stop();
+    };
+  }, []);
 
   useEffect(() => {
-    const el = muzzle.current;
-    if (!shots || !el) return;
-    const r = el.getBoundingClientRect();
-    const x1 = r.left + r.width / 2, y1 = r.top + r.height / 2;
-    const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
-    setKick(shots);
+    if (!stage) return;
+    stage.model.setGun(id);
+    stage.events = { shotAt: -Infinity, reloadAt: -Infinity, empty: stage.events.empty };
+    stage.draw();
+  }, [stage, id]);
+
+  useEffect(() => {
+    if (!stage) return;
+    stage.events.empty = empty;
+    stage.events.reloadAt = reloading ? performance.now() : -Infinity;
+    stage.play();
+  }, [stage, reloading, empty]);
+
+  useEffect(() => {
+    if (!shots) return;
+    const cx = innerWidth / 2, cy = innerHeight / 2;
+    const [x1, y1] = stage?.model.muzzle() ?? [innerWidth * 0.6, innerHeight * 0.75];
     setTracers((SPREAD[id] ?? [[0, 0]]).map(([dx, dy], i) => ({ key: shots * 10 + i, x1, y1, x2: cx + dx, y2: cy + dy })));
+    setKick(true);
+    if (stage) {
+      stage.events.shotAt = performance.now();
+      stage.play();
+    }
     const t1 = setTimeout(() => setTracers([]), 200);
-    const t2 = setTimeout(() => setKick(0), 900);
+    const t2 = setTimeout(() => setKick(false), FEEL[id].ms);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
     };
   }, [shots, id]);
 
-  const locked = empty && g.sound.action === 'slide';
-  const state = reloading ? ' reloading' : locked ? ' empty' : '';
-  const [mx, my] = m.muzzle;
-  const [ex, ey] = m.ejection;
-  const flash = FEEL[g.id].flash;
   return (
     <>
       {tracers.length > 0 && (
@@ -122,44 +154,9 @@ export function Gun({ gun: id, shots, reloading, empty }: Props) {
           ))}
         </svg>
       )}
-      <svg
-        className={`gun${state}`}
-        viewBox={`0 0 ${m.width.toFixed(1)} ${m.height.toFixed(1)}`}
-        style={style(g, m)}
-        aria-hidden
-        data-testid="gun"
-        data-gun={g.id}
-        data-shots={shots}
-      >
-        <g key={`${g.id}-${reloading ? 'reload' : 'ready'}-${kick}`} className={kick && !reloading ? 'gun-body kick' : 'gun-body'}>
-          <Polys list={m.parts.body} />
-          <g className="gun-action"><Polys list={m.parts.action} /></g>
-          <Polys list={m.parts.hand} />
-          {/* Muzzle flash, drawn along the barrel: a blocky burst pointing at the crosshair. */}
-          <g transform={`translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${m.axisDeg.toFixed(1)}) scale(${flash})`}>
-            <g className="gun-flash" stroke="var(--gun-ink)" strokeWidth="2">
-              <rect x="0" y="-11" width="22" height="22" fill="var(--gun-flash)" />
-              <rect x="18" y="-6" width="22" height="12" fill="var(--gun-flash)" />
-              <rect x="6" y="-20" width="10" height="40" fill="var(--gun-flash)" />
-              <rect x="4" y="-5" width="14" height="10" fill="var(--gun-flash-core)" stroke="none" />
-            </g>
-          </g>
-          <circle ref={muzzle} cx={mx} cy={my} r="1" fill="none" />
-          {/* Spent casing, thrown up and out when the action cycles. A revolver keeps its brass. */}
-          {g.sound.casing && (
-            <rect
-              className={`gun-casing${g.id === 'boomstick' ? ' shell' : ''}`}
-              x={ex - 4}
-              y={ey - 2.5}
-              width="8"
-              height="5"
-              fill={g.id === 'boomstick' ? 'var(--red)' : 'var(--gun-brass)'}
-              stroke="var(--gun-ink)"
-              strokeWidth="1.5"
-            />
-          )}
-        </g>
-      </svg>
+      <div ref={box} className="gun" aria-hidden data-testid="gun" data-gun={id} data-shots={shots}>
+        <canvas ref={canvas} className={`gun-body${kick ? ' kick' : ''}`} />
+      </div>
     </>
   );
 }

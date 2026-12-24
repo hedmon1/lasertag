@@ -63,7 +63,6 @@ const blip: GunShape = {
   bore: -0.145,
   muzzle: 1.2,
   ejection: [0.04, 0, 0.45],
-  distance: 1,
 };
 
 // A compact SMG: dark receiver with a cyan glow strip, a long stick magazine in front of the
@@ -100,7 +99,6 @@ const stinger: GunShape = {
   bore: -0.14,
   muzzle: 1.42,
   ejection: [0.06, 0, 0.6],
-  distance: 1.06,
 };
 
 // A burst rifle, short and chunky: pale receiver with magenta panels, a carry-handle sight
@@ -141,7 +139,6 @@ const triplet: GunShape = {
   bore: -0.13,
   muzzle: 1.76,
   ejection: [0.06, 0, 0.5],
-  distance: 1.06,
 };
 
 // A heavy revolver: gunmetal frame, a fat pale cylinder with chambers on its face, a long
@@ -174,7 +171,6 @@ const thumper: GunShape = {
   bore: -0.12,
   muzzle: 1.28,
   ejection: [0.1, -0.1, 0.3],
-  distance: 1.02,
 };
 
 // A pump shotgun, sawn short: dark receiver with a shell showing in its side window, a fat
@@ -206,7 +202,6 @@ const boomstick: GunShape = {
   bore: -0.1,
   muzzle: 1.62,
   ejection: [0.08, -0.05, 0.38],
-  distance: 1.06,
 };
 
 // A sniper rifle, chunky: dark purple receiver, a thick barrel with a muzzle brake, a big pale
@@ -236,7 +231,6 @@ const longshot: GunShape = {
   bore: -0.13,
   muzzle: 1.72,
   ejection: [0.06, 0, 0.3],
-  distance: 1.06,
 };
 
 export const SHAPES: Record<GunId, GunShape> = { blip, stinger, triplet, thumper, boomstick, longshot };

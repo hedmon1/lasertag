@@ -26,6 +26,8 @@ const MIN_TAP = 40;
 export async function misfits(page, screen, parts, { shots = true, hud = false } = {}) {
   const before = page.viewportSize();
   const problems = [];
+  // The 3D gun loads on its own, a moment after the screen.
+  if (hud) await page.waitForFunction(() => !document.querySelector('.gun') || window.__ltGun?.model.id, null, { timeout: 15000 });
   for (const { w, h, safe } of SIZES) {
     const at = `${w}x${h}`;
     await page.setViewportSize({ width: w, height: h });
@@ -75,18 +77,41 @@ function hudClashes() {
   const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
   const fixed = all('.hud-chip, .hud-btn, .fire'); // buttons and readouts
   const notes = all('.feed-line, .toast, .grenade-warning, .aim-name, .stats'); // come and go
-  const gun = all('.gun-body polygon');
+  const gun = gunPixels();
   const problems = [];
   const [aim] = all('.crosshair');
   if (aim) for (const x of [...fixed, ...notes]) if (meet(x.r, aim.r)) problems.push(`${name(x)} covers the crosshair`);
-  if (aim && gun.some((x) => meet(x.r, aim.r))) problems.push('the gun covers the crosshair');
-  if (gun.length && Math.min(...gun.map((x) => x.r.left)) < innerWidth / 2) problems.push('the gun crosses into the left half');
-  if (gun.some((x) => all('.hud-top > *, .hud-score').some((c) => meet(x.r, c.r)))) problems.push('the gun covers the top bar');
+  if (gun) {
+    if (gun.share < 0.02) problems.push(`the gun isn't drawn (${(gun.share * 100).toFixed(1)}% of the screen)`);
+    if (gun.r.left < innerWidth / 2 || gun.r.top < innerHeight / 2) problems.push(`the gun leaves the bottom right quarter (from ${Math.round(gun.r.left)}, ${Math.round(gun.r.top)})`);
+    if (aim && gun.covers(aim.r)) problems.push('the gun covers the crosshair');
+  }
   fixed.forEach((a, i) => [...fixed.slice(i + 1), ...notes].forEach((b) => meet(a.r, b.r) && problems.push(`${name(b)} overlaps ${name(a)}`)));
   const [tag] = all('.aim-name');
   if (tag && all('.stats').some((x) => meet(x.r, tag.r))) problems.push('the results overlap the aim tag');
   for (const { r, el } of notes) if (r.left < 0 || r.right > innerWidth) problems.push(`${name({ el })} runs off the side`);
   return problems;
+
+  /** What the 3D gun really paints: its edges on the screen, and how much of the screen it takes. */
+  function gunPixels() {
+    const canvas = document.querySelector('.gun canvas');
+    if (!canvas) return null;
+    window.__ltGun.draw(); // the pixels can only be read straight after drawing
+    const gl = canvas.getContext('webgl2');
+    const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+    const px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const at = canvas.getBoundingClientRect(), k = at.width / w;
+    const painted = (x, y) => px[((h - 1 - y) * w + x) * 4 + 3] > 0;
+    let n = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (painted(x, y)) { n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const covers = (r) => {
+      for (let y = Math.max(0, Math.floor((r.top - at.top) / k)); y < Math.min(h, (r.bottom - at.top) / k); y++)
+        for (let x = Math.max(0, Math.floor((r.left - at.left) / k)); x < Math.min(w, (r.right - at.left) / k); x++) if (painted(x, y)) return true;
+      return false;
+    };
+    return { r: { left: at.left + x0 * k, top: at.top + y0 * k, right: at.left + x1 * k, bottom: at.top + y1 * k }, share: (n * k * k) / (innerWidth * innerHeight), covers };
+  }
 }
 
 /** Everything on the scoreboard that has to be on its first screen. */

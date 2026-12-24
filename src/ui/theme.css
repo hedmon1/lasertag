@@ -25,7 +25,6 @@
   --sh: 6px 6px 0 var(--ink);
   --sh-sm: 4px 4px 0 var(--ink);
   --gun-ink: #05040f;
-  --gun-brass: #ffd23e;
   --gun-flash: #ffd23e;
   --gun-flash-core: #f6f3ff;
   --pixel: 'Press Start 2P', ui-monospace, Menlo, monospace;
@@ -1014,61 +1013,20 @@ button.hud-chip::before, a.hud-chip::before { content: ''; position: absolute; i
 }
 .whiteout span { font: 12px/1.4 var(--pixel); text-transform: uppercase; color: rgba(5, 4, 15, 0.22); }
 
-/* ---------- the first-person gun at the right edge ---------- */
-/* Anchored to the bottom-right corner; its width and timings come from the model (Gun.tsx).
-   The arm runs on behind the Fire button, as if it came from below the screen. */
+/* ---------- the first-person gun ---------- */
+/* Drawn in 3D (ui/viewmodel) on a canvas over the lower right of the view. The bottom edge of
+   .gun is where the gun rests; the canvas runs on below it, to the edge of the screen. Upright
+   the gun rests on the Fire button, with the arm behind it. */
 .gun {
+  --rest: calc(120px + var(--safe-bottom));
   position: absolute;
   right: 0;
-  bottom: 0;
-  width: min(var(--gun-w) * 100vw, var(--gun-w) * 468px);
-  height: auto;
-  overflow: visible;
-  shape-rendering: crispEdges;
+  bottom: var(--rest);
+  width: 66%;
+  height: min(70% - var(--rest), 90vw);
   pointer-events: none;
 }
-.gun-body { transform-box: view-box; transform-origin: var(--pivot); }
-.gun-body.kick { animation: gun-kick var(--kick-ms) steps(3); }
-.gun-body.kick .gun-action { animation: gun-cycle var(--cycle-ms) steps(2) var(--cycle-delay) both; }
-.gun-flash { opacity: 0; }
-.gun-body.kick .gun-flash { animation: gun-flash 90ms steps(1, end); }
-.gun-casing { opacity: 0; transform-box: fill-box; transform-origin: center; }
-.gun-body.kick .gun-casing { animation: gun-casing 460ms steps(8) var(--cycle-delay); }
-.gun.empty .gun-action { transform: translate(var(--travel-x), var(--travel-y)); }
-.gun.reloading .gun-body { animation: gun-dip var(--reload-ms) steps(5); }
-.gun.reloading .gun-action { animation: gun-rack var(--reload-ms) steps(2); }
-/* Recoil: the gun comes back towards you and the muzzle climbs. */
-@keyframes gun-kick {
-  0% { transform: none; }
-  25% { transform: translate(var(--kick-x), var(--kick-y)) rotate(var(--kick-rot)); }
-  100% { transform: none; }
-}
-/* The action goes back and comes home: slide, bolt, pump or hammer. */
-@keyframes gun-cycle {
-  0% { transform: none; }
-  40% { transform: translate(var(--travel-x), var(--travel-y)); }
-  100% { transform: none; }
-}
-@keyframes gun-flash {
-  0%, 60% { opacity: 1; }
-  100% { opacity: 0; }
-}
-@keyframes gun-casing {
-  0% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translate(28px, -52px) rotate(450deg); }
-}
-/* Reload: the gun drops and tips for the magazine swap, then comes back up for the rack. */
-@keyframes gun-dip {
-  0% { transform: none; }
-  14%, 60% { transform: translate(24px, 120px) rotate(-22deg); }
-  70%, 84% { transform: translate(8px, 34px) rotate(-8deg); }
-  100% { transform: none; }
-}
-@keyframes gun-rack {
-  0%, 64% { transform: none; }
-  70%, 78% { transform: translate(var(--travel-x), var(--travel-y)); }
-  80%, 100% { transform: none; }
-}
+.gun-body { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% + var(--rest)); }
 .tracer-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .tracer {
   stroke: var(--yellow);
@@ -1210,6 +1168,7 @@ button.hud-chip::before, a.hud-chip::before { content: ''; position: absolute; i
   .fire { justify-self: end; }
   .fire.left { grid-area: left; justify-self: start; display: flex; }
   .hud-btn.reset { justify-self: end; }
+  .gun { --rest: 0px; }
 
   /* The left half, under the top bar and over the left thumb's buttons. */
   .stats { right: auto; width: calc(50% - 56px - var(--safe-left)); max-width: 420px; top: calc(52px + var(--safe-top)); font-size: 18px; line-height: 1.1; padding: 7px 10px; }
@@ -1219,9 +1178,6 @@ button.hud-chip::before, a.hud-chip::before { content: ''; position: absolute; i
   .fire { width: 96px; height: 96px; }
   .hud-btn { height: 52px; }
   .tools .hud-btn { min-width: 76px; }
-  /* Only its front half fits: the grip drops below the screen and the arm ends behind Fire.
-     (The drawing has 64 px of room at its top for the flash.) */
-  .gun { right: calc(86px + var(--safe-right)); bottom: auto; top: calc(50% - 34px); width: calc(var(--gun-w) * 440px); }
 }
 
 /* ---------- the armory ---------- */
@@ -1245,6 +1201,10 @@ button.hud-chip::before, a.hud-chip::before { content: ''; position: absolute; i
 .display-stage .gun-preview { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 10px 0 rgba(5, 4, 15, 0.55)); }
 .gun-preview { display: block; shape-rendering: crispEdges; overflow: visible; }
 .gun-preview.kick { animation: preview-kick 200ms steps(3); }
+@keyframes gun-flash {
+  0%, 60% { opacity: 1; }
+  100% { opacity: 0; }
+}
 .preview-flash { opacity: 0; animation: gun-flash 90ms steps(1, end); }
 @keyframes preview-kick {
   0% { transform: none; }
@@ -1332,5 +1292,5 @@ button.hud-chip::before, a.hud-chip::before { content: ''; position: absolute; i
 @media (prefers-reduced-motion: reduce) {
   .thrown { display: none; }
   .stage, .low-health, .cover.down { animation: none !important; }
-  .gun *, .gun-preview, .preview-flash, .tracer, .stars, .grid-floor, .crt-beam, .bulbs, .attract, .attract *, .deck * { animation: none !important; }
+  .gun-preview, .preview-flash, .tracer, .stars, .grid-floor, .crt-beam, .bulbs, .attract, .attract *, .deck * { animation: none !important; }
 }

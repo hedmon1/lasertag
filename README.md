@@ -100,7 +100,9 @@ Pick one in the **Armory** (on the home screen, in the lobby, and from Practice)
 
 Range uses the distance estimate, so a shotgun hit on someone 15 m away doesn't count. The database only sees hits, so each gun's time between hits there is a little shorter than its fire rate.
 
-**In your hands:** each gun is a small 3D model built from boxes (`src/ui/gunShapes.ts`, projected by `src/ui/gunModel.ts`), in the same blocky style: shaded faces, ink outlines and glowing parts in the gun's colour. It is held in a gloved hand at the right edge of the screen, just above the Fire button, with the arm coming in from the bottom-right corner, so it points diagonally into the scene the way shooters show it. The barrel aims at the crosshair. Long guns are drawn a little further away and kept short, so no gun covers more than 8% of the screen above the Fire button (the pistol about 5%). Each shot kicks the gun back (harder for the shotgun and sniper), flashes the muzzle, sends a tracer into the crosshair (three pellets for the shotgun) and cycles its action: the slide, the SMG and rifle charging handles, the revolver hammer, the shotgun pump or the sniper bolt, which also throws out the casing. A reload dips the gun and brings it back up to work the action, timed to that gun's reload.
+**In your hands:** each gun is a 3D model built from boxes (`src/ui/gunShapes.ts`) and drawn with three.js (`src/ui/viewmodel/`), in the same blocky style: shaded faces, ink outlines and glowing parts in the gun's colour. It sits low in the bottom right quarter and points into the scene, with the muzzle just right of the middle and the barrel turned toward the crosshair. Held upright, the phone also shows your gloved hand and sleeve. The gun is the same share of the screen's width on every phone, a bit closer upright, where the screen is narrow. It never covers the crosshair, and it stays behind the buttons.
+
+Each shot kicks the gun back (harder for the shotgun and sniper), flashes the muzzle, sends a tracer from the end of the barrel into the crosshair (three pellets for the shotgun) and cycles its action: the slide, the SMG and rifle charging handles, the revolver hammer, the shotgun pump or the sniper bolt, which also throws out the casing. A reload dips the gun and brings it back up to work the action, timed to that gun's reload. To save battery, nothing is drawn while the gun is still. three.js is a separate download (135 KB) that starts when you reach a screen with a gun, so the menus don't wait for it. If a phone can't draw 3D, the game works without the gun.
 
 ## Sounds
 
@@ -192,7 +194,7 @@ Each player picks a gun in the Armory before the game (see The guns). **Scope** 
 
 ```bash
 npm run typecheck
-npm test            # 131 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, the flashbang, the grenade, the red screen, turning the phone mid-throw, the generated rules file
+npm test            # 218 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the flashbang, the grenade, the red screen, turning the phone mid-throw, the generated rules file
 npm run test:rules  # 72 database rules tests on the emulator, with two separate signed-in players
 npm run rules       # regenerates database.rules.json after a change to a gun, the flashbang or the grenade
 npm run test:e2e    # pairs of Chrome browsers with fake cameras play full games on the emulators (about a minute)
@@ -209,7 +211,7 @@ Then grenades. Bob respawns and throws one at the empty room: Ann gets the warni
 
 At the same time, a second match runs with two fresh players and the head feed: Ann's crosshair turns to HEAD, one pistol headshot takes Bob to 50 ("Headshot by Ann's Blip") with a crowned hit marker, the second, fired sideways with her left thumb, takes him out ("Blip headshot"), and the scoreboard and highlights count both headshots.
 
-A third game checks the menus. With the longest names allowed, every important button on Home, the join screen, the lobby, Settings, the Armory (all six guns) and the scoreboard must be fully visible without scrolling, uncovered, clear of the notch and at least 40 px in size. The match screen, Practice (all six guns) and the Range test are checked the same way, with every message showing: nothing may cover the crosshair, a button or the top bar. It does this at six sizes: a small and a normal iPhone upright and sideways with Safari's bars showing, one as a full-screen app, and a laptop. Screenshots go to `tests/e2e/out/screens`. In Practice it also holds both Fire buttons on the SMG and lets go of them one at a time. To run one game on its own: `E2E=screens npm run test:e2e` (or `main`, `headshots`, `practice`).
+A third game checks the menus. With the longest names allowed, every important button on Home, the join screen, the lobby, Settings, the Armory (all six guns) and the scoreboard must be fully visible without scrolling, uncovered, clear of the notch and at least 40 px in size. The match screen, Practice (all six guns) and the Range test are checked the same way, with every message showing: nothing may cover the crosshair, a button or the top bar. The gun is checked from the pixels it really paints: it has to be there, inside the bottom right quarter and off the crosshair. It does this at six sizes: a small and a normal iPhone upright and sideways with Safari's bars showing, one as a full-screen app, and a laptop. Screenshots go to `tests/e2e/out/screens`. In Practice it also holds both Fire buttons on the SMG and lets go of them one at a time. To run one game on its own: `E2E=screens npm run test:e2e` (or `main`, `headshots`, `practice`).
 
 The real AI model was checked separately in Chrome. It loads, runs on the GPU at about 15 checks a second, and finds no one in an empty room. Whether it reliably finds real players can only be checked with real people (see below).
 
@@ -230,6 +232,7 @@ The rules and E2E tests need Java (`brew install openjdk`). If `npm run phones` 
 11. **Red screen:** get shot by the pistol, then the SMG. It should be impossible to miss, but you should still be able to shoot back. If it's too much or too little, change `peak` and `settle` in `src/game/hurt.ts`.
 12. **Turning the phone:** go through every menu upright and sideways, with Safari's bars showing. In a match, turn the phone and check the crosshair locks on again within a second.
 13. **Playing sideways:** hold the phone in both hands. Check your thumbs reach every button, that you can hold Scope and fire at the same time, and that no button is under the notch.
+14. **The 3D gun:** play a full round with it upright and sideways. Check it looks big without hiding the other player at long range, that firing the SMG stays smooth, and that the phone doesn't get hotter than before. To move it, change `AT` in `src/ui/viewmodel/layout.ts`; for its size upright, `UPRIGHT_ZOOM`.
 
 If moving shots miss too often, widen the lag window in `src/game/constants.ts`. If shots beside people count, lower `HIT_WIDTH` in `src/game/personHit.ts`. If headshots land on necks, lower `HEAD.top` there. If the grenade is too easy or too hard to escape, change `GRENADE.fuseMs` in `src/game/grenade.ts` (then `npm run rules`).
 
@@ -251,9 +254,14 @@ src/
   ui/sound.ts               recorded gunshots per gun, synthesized actions, reloads, hits, headshots, flashbangs and grenades; starts audio on the first tap
   ui/useWeapon.ts           trigger, magazine and reload: semi, automatic and burst
   ui/Controls.tsx           the buttons under your thumbs, upright and sideways, for the match and Practice
-  ui/gunModel.ts            guns as 3D boxes: the first-person and showcase cameras (pure, unit tested)
+  ui/gunModel.ts            what a box and a gun are, and the Armory's side view (pure, unit tested)
   ui/gunShapes.ts           the six guns' boxes
-  ui/Gun.tsx                the gun in your hand: recoil, action, muzzle flash, casing, tracer, reload
+  ui/Gun.tsx                the gun in your hand: loads the 3D view, plays each shot and reload, draws the tracer
+  ui/viewmodel/layout.ts    where the gun is held and how the screen sees it (pure, unit tested)
+  ui/viewmodel/pose.ts      recoil, action, flash, casing and reload at any moment (pure, unit tested)
+  ui/viewmodel/mesh.ts      boxes to three.js meshes, and the flat shading with ink outlines
+  ui/viewmodel/hand.ts      the glove and sleeve
+  ui/viewmodel/viewmodel.ts puts one gun together and draws it
   ui/throwables.tsx         what you throw: the shared recharge, button and throw; the grenade's icon and the warning
   ui/flashbang.tsx          the Flash button, the throw, and the white screen
   ui/hurt.tsx               the red screen and the low health edges
