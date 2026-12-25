@@ -25,6 +25,19 @@ export function go(path: string) {
   location.hash = path.startsWith('#') ? path : `#/${path.replace(/^\//, '')}`;
 }
 
-export function gameLink(code: string): string {
-  return `${location.origin}${location.pathname}#/g/${code}`;
+const link = (path: string) => `${location.origin}${location.pathname}#/${path}`;
+
+/** Joins this game. */
+export const gameLink = (code: string) => link(`g/${code}`);
+
+/** "Ann wants a match". */
+export const challengeLink = (name: string) => link(`vs/${encodeURIComponent(name)}`);
+
+/** The name in a challenge link, '' if there's none worth showing. */
+export function challenger(part: string | undefined): string {
+  try {
+    return decodeURIComponent(part ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 16);
+  } catch {
+    return '';
+  }
 }

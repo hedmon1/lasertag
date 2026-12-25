@@ -174,6 +174,17 @@ async function twoFires(page) {
   return { side: side.sort().join(' and '), up };
 }
 
+/** What a phone's camera reads in the QR code on screen. */
+export async function scanQr(page) {
+  const box = await page.locator('.qr').boundingBox();
+  const shot = (await page.screenshot({ clip: { ...box } })).toString('base64');
+  return page.evaluate(async (b64) => {
+    if (!('BarcodeDetector' in window)) return 'no QR reader in this browser';
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    return (await new BarcodeDetector({ formats: ['qr_code'] }).detect(img))[0]?.rawValue ?? 'nothing found';
+  }, shot);
+}
+
 /** Every menu, with the longest names allowed. Ann hosts, Bob joins from the link. */
 export async function screensMatch(A, B, { app, check, say }) {
   const fits = fitter(check);
@@ -191,6 +202,17 @@ export async function screensMatch(A, B, { app, check, say }) {
     Help: button(A, 'Help'),
   };
   await fits(A, 'home', home);
+  await A.goto(`${app}#/vs/${encodeURIComponent(LONG)}`);
+  await A.getByRole('heading', { name: `${LONG} wants a match` }).waitFor({ timeout: 5000 });
+  await fits(A, 'challenge', { 'who sent it*': A.locator('h1'), 'your name': A.getByLabel('Your name'), Play: button(A, 'Play'), Home: button(A, 'Home') });
+  await A.getByLabel('Your name').fill('Cat');
+  await button(A, 'Play').click();
+  await A.waitForURL(/#\/g\/[A-Z]{4}$/, { timeout: 15000 });
+  check(await A.getByText('Waiting for player 2').waitFor({ timeout: 8000 }).then(() => true, () => false), 'Play on a challenge makes a game and opens its lobby');
+  await button(A, 'Leave').click();
+  await A.goto(`${app}#/vs/%E0%A4%A`);
+  check(await A.getByRole('heading', { name: 'Someone wants a match' }).waitFor({ timeout: 5000 }).then(() => true, () => false), 'A broken challenge link still works, without a name');
+  await button(A, 'Home').click();
   await A.getByLabel('Your name').fill(LONG);
   await A.getByLabel('Game code').fill('ZZZZ');
   await button(A, 'Join').click();
@@ -216,8 +238,11 @@ export async function screensMatch(A, B, { app, check, say }) {
     Settings: button(page, 'Settings'),
     'the safety line*': page.locator('.hint'),
   });
-  await A.getByText('Waiting for a second player').waitFor({ timeout: 8000 });
-  await fits(A, 'lobby-alone', { ...lobby(A), 'Start game': button(A, 'Start game') });
+  await A.getByText('Waiting for player 2').waitFor({ timeout: 8000 });
+  await fits(A, 'lobby-alone', { ...lobby(A), 'QR code': button(A, 'QR code'), 'Start game': button(A, 'Start game') });
+  await button(A, 'QR code').click();
+  await fits(A, 'lobby-qr', { Close: button(A, 'Close'), 'the QR code*': A.locator('.qr'), 'the code*': A.locator('.scan .code-display') });
+  check((await scanQr(A)) === `${new URL(app).origin}/#/g/${code}`, `The QR code scans as the link to join (${await scanQr(A)})`);
 
   await B.goto(`${app}#/g/${code}`);
   await B.getByText('Join this game').waitFor({ timeout: 10000 });
@@ -225,6 +250,7 @@ export async function screensMatch(A, B, { app, check, say }) {
   await fits(B, 'join', { 'your name': B.getByLabel('Your name'), Join: button(B, 'Join'), Cancel: button(B, 'Cancel') });
   await button(B, 'Join').click();
   await B.getByText('Waiting for the host to start.').waitFor({ timeout: 10000 });
+  check(await A.locator('dialog').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false), 'The QR code closes by itself once Bob is in');
   await fits(A, 'lobby-host', { ...lobby(A), 'Start game': button(A, 'Start game') });
   await fits(B, 'lobby-guest', { ...lobby(B), 'the waiting note*': B.locator('.note') });
   await B.getByLabel('Rename').click();

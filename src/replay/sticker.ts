@@ -1,9 +1,10 @@
 // Turns a kill into a sticker: the friend you eliminated, cut out of the photo, with a white rim,
-// the ELIMINATED stamp, their name and how it was done. A 512 px PNG with nothing behind it. If
+// the ELIMINATED stamp, their name and the caption. A 512 px PNG with nothing behind it. If
 // the cut-out isn't good enough, it's a framed photo instead.
 // Loaded only when a sticker is made.
 import { loadCutter } from '../detect/cutter.ts';
 import { peopleAI } from '../detect/people.ts';
+import { FILE_NAME } from '../ui/brand.ts';
 import { boundsOf, dieCut, isClean, lift, measure, onlyThem } from './cutout.ts';
 import { killLine, type KillFacts } from './kill.ts';
 import { C, PIXEL, TERM, loadFonts, words } from './paint.ts';
@@ -137,7 +138,8 @@ function drawWords(ctx: CanvasRenderingContext2D, y: number, name: string, capti
   ctx.restore();
 }
 
-export async function makeSticker(kill: KillFacts, portrait: Portrait, onProgress: (done: number) => void): Promise<Sticker> {
+/** `caption` goes under their name. Without one it says how it was done. */
+export async function makeSticker(kill: KillFacts, portrait: Portrait, caption: string, onProgress: (done: number) => void): Promise<Sticker> {
   const [shot, cutter] = await Promise.all([open(portrait), loadCutter(onProgress), loadFonts()]);
   const mask = cutOut(shot, cutter);
 
@@ -145,7 +147,7 @@ export async function makeSticker(kill: KillFacts, portrait: Portrait, onProgres
   const stampY = PAD + TALL + 34, bottom = stampY + COVERED;
   const top = mask ? drawPerson(ctx, shot, mask, bottom) : drawPhoto(ctx, shot, bottom);
   brighten(ctx);
-  drawWords(ctx, stampY, kill.target.toUpperCase(), killLine(kill));
+  drawWords(ctx, stampY, kill.target.toUpperCase(), caption || killLine(kill));
   shot.image.close();
 
   // Someone short leaves space at the top: then all of it moves up, into the middle.
@@ -158,5 +160,5 @@ export async function makeSticker(kill: KillFacts, portrait: Portrait, onProgres
   sc.drawImage(middle, 0, 0);
   const blob = await new Promise<Blob | null>((done) => sheet.toBlob(done, 'image/png'));
   if (!blob) throw new Error('The sticker could not be saved');
-  return { file: new File([blob], 'laser-tag-sticker.png', { type: 'image/png' }), cut: !!mask };
+  return { file: new File([blob], `${FILE_NAME}-sticker.png`, { type: 'image/png' }), cut: !!mask };
 }

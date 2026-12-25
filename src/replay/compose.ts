@@ -4,6 +4,7 @@
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio } from 'mediabunny';
 import { GRENADE } from '../game/grenade.ts';
 import { gun as gunById } from '../game/guns.ts';
+import { FILE_NAME } from '../ui/brand.ts';
 import { SPREAD } from '../ui/Gun.tsx';
 import { poseAt } from '../ui/viewmodel/pose.ts';
 import { ViewModel } from '../ui/viewmodel/viewmodel.ts';
@@ -21,6 +22,7 @@ const STUCK_MS = 8000;
 export interface ComposeOptions {
   /** The kill that won the match. */
   final: boolean;
+  caption: string;
   signal: AbortSignal;
   onProgress: (done: number) => void;
 }
@@ -63,7 +65,7 @@ export async function compose(kill: Kill & { footage: Footage }, o: ComposeOptio
   canvas.height = H;
   const ctx = canvas.getContext('2d', { alpha: false })!;
   const g = gunById(kill.gun);
-  const words: Words = { by: kill.by, target: kill.target, caption: killLine(kill) };
+  const words: Words = { by: kill.by, target: kill.target, caption: o.caption, how: killLine(kill) };
 
   const picture = new CanvasSource(canvas, { codec: 'avc', fullCodecString: H264, bitrate: 6_000_000, keyFrameInterval: 1 });
   const track = new AudioBufferSource({ codec: 'aac', bitrate: 128_000 });
@@ -129,5 +131,5 @@ export async function compose(kill: Kill & { footage: Footage }, o: ComposeOptio
     film.close();
     gun?.dispose();
   }
-  return new File([(output.target as BufferTarget).buffer!], 'laser-tag-clip.mp4', { type: 'video/mp4' });
+  return new File([(output.target as BufferTarget).buffer!], `${FILE_NAME}-clip.mp4`, { type: 'video/mp4' });
 }

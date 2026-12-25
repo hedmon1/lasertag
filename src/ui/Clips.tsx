@@ -2,9 +2,12 @@
 // open from a button. Each has a video, if this phone could record it, and a sticker. Nothing
 // leaves the phone until you share it.
 import { useEffect, useRef, useState } from 'react';
-import { Clapperboard, Download, Play, RotateCcw, Share, Sticker } from 'lucide-react';
+import { Check, Clapperboard, Download, Pencil, Play, RotateCcw, Share, Sticker, Swords } from 'lucide-react';
+import { CAPTION_MAX, cleanCaption } from '../game/captions.ts';
 import { clips, useClips, type Clip, type Made } from '../replay/clips.ts';
 import { killLine } from '../replay/kill.ts';
+import { LinkButton } from './LinkButton.tsx';
+import { challengeLink } from './router.ts';
 import { Sheet } from './Sheet.tsx';
 
 /** Phones have a share sheet, with Save Video and Save Image in it. A laptop just downloads the file. */
@@ -33,6 +36,10 @@ function ShareButton({ clip }: { clip: Clip }) {
 function StickerButton({ clip, open }: { clip: Clip; open: (id: string) => void }) {
   if (!clip.kill.portrait) return null;
   return <button className="btn" onClick={() => open(clip.kill.id)}><Sticker />Sticker</button>;
+}
+
+function CaptionButton({ clip, open }: { clip: Clip; open: (id: string) => void }) {
+  return <button className="btn" onClick={() => open(clip.kill.id)}><Pencil />Caption</button>;
 }
 
 function Bar({ done, label }: { done: number; label: string }) {
@@ -70,6 +77,7 @@ export function ClipCard({ round, finalId, fallback }: { round: string; finalId:
   const all = useClips();
   const [open, setOpen] = useState<string | null>(null);
   const [sticker, setSticker] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const mine = all.filter((c) => c.kill.round === round);
   const main = mine.find((c) => c.kill.id === finalId) ?? mine[0];
   const mainId = main?.kill.id;
@@ -84,7 +92,7 @@ export function ClipCard({ round, finalId, fallback }: { round: string; finalId:
   useEffect(() => () => clips.pause(), []);
 
   if (!main) return fallback;
-  const stuck = all.find((c) => c.kill.id === sticker);
+  const stuck = all.find((c) => c.kill.id === sticker), edited = all.find((c) => c.kill.id === editing);
   return (
     <section className="clip-card" data-testid="clip">
       {main.state === 'none' ? (
@@ -100,21 +108,23 @@ export function ClipCard({ round, finalId, fallback }: { round: string; finalId:
         <About clip={main} />
         <ShareButton clip={main} />
         <StickerButton clip={main} open={setSticker} />
-        {all.length > 1 && <button className="btn" onClick={() => setOpen(mainId!)}><Clapperboard />Kills ({all.length})</button>}
+        {/* A video opens the list when it's tapped. A photo doesn't. */}
+        {(all.length > 1 || main.state === 'none') && <button className="btn" onClick={() => setOpen(mainId!)}><Clapperboard />Kills ({all.length})</button>}
       </div>
-      {open && <KillsSheet all={all} open={open} pick={setOpen} sticker={setSticker} covered={!!stuck} onClose={() => setOpen(null)} />}
-      {stuck && <StickerSheet key={sticker} clip={stuck} onClose={() => setSticker(null)} />}
+      {open && <KillsSheet all={all} open={open} pick={setOpen} sticker={setSticker} caption={setEditing} covered={!!stuck || !!edited} onClose={() => setOpen(null)} />}
+      {stuck && <StickerSheet key={`sticker ${sticker}`} clip={stuck} caption={setEditing} onClose={() => setSticker(null)} />}
+      {edited && <CaptionSheet key={`caption ${editing}`} clip={edited} onClose={() => setEditing(null)} />}
     </section>
   );
 }
 
-function KillsSheet({ all, open, pick, sticker, covered, onClose }: { all: Clip[]; open: string; pick: (id: string) => void; sticker: (id: string) => void; covered: boolean; onClose: () => void }) {
+function KillsSheet({ all, open, pick, sticker, caption, covered, onClose }: { all: Clip[]; open: string; pick: (id: string) => void; sticker: (id: string) => void; caption: (id: string) => void; covered: boolean; onClose: () => void }) {
   const clip = all.find((c) => c.kill.id === open) ?? all[0];
   const view = useRef<HTMLDivElement>(null);
   useEffect(() => {
     view.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [open]);
-  // The sticker opens on top: the video shouldn't be heard from under it.
+  // The sticker and the captions open on top: the video shouldn't be heard from under it.
   useEffect(() => {
     if (covered) view.current?.querySelector('video')?.pause();
   }, [covered]);
@@ -129,6 +139,8 @@ function KillsSheet({ all, open, pick, sticker, covered, onClose }: { all: Clip[
         <div className="clip-actions">
           <ShareButton clip={clip} />
           <StickerButton clip={clip} open={sticker} />
+          <CaptionButton clip={clip} open={caption} />
+          <LinkButton url={challengeLink(clip.kill.by)} text={`${clip.kill.by} wants a match`} icon={<Swords />}>Challenge</LinkButton>
         </div>
         {all.length > 1 && (
           <div className="clip-row">
@@ -140,15 +152,17 @@ function KillsSheet({ all, open, pick, sticker, covered, onClose }: { all: Clip[
             ))}
           </div>
         )}
-        <p className="clip-hint small muted">Your last 10 kills stay here until you close the page. Share the ones you want to keep.</p>
+        <p className="clip-hint small muted">Your last 10, until you close the page. Challenge sends a link to play.</p>
       </div>
     </Sheet>
   );
 }
 
-function StickerSheet({ clip, onClose }: { clip: Clip; onClose: () => void }) {
+function StickerSheet({ clip, caption, onClose }: { clip: Clip; caption: (id: string) => void; onClose: () => void }) {
   const { kill, sticker: s } = clip;
-  useEffect(() => void clips.stick(kill.id), [kill.id]);
+  const fresh = s.state === 'none';
+  // Again after a new caption.
+  useEffect(() => void (fresh && clips.stick(kill.id)), [kill.id, fresh]);
   return (
     <Sheet title="Sticker" tone="yellow" icon={<Sticker />} onClose={onClose}>
       <div className="sticker-view">
@@ -167,9 +181,37 @@ function StickerSheet({ clip, onClose }: { clip: Clip; onClose: () => void }) {
         </div>
         <div className="clip-actions">
           {s.state === 'ready' ? <Give made={s} /> : <button className="btn btn-cyan" disabled={s.state !== 'failed'} onClick={() => clips.stick(kill.id)}>{s.state === 'failed' ? <><RotateCcw />Try again</> : <><Share />Share</>}</button>}
+          <CaptionButton clip={clip} open={caption} />
         </div>
         <p className="clip-hint small muted">The checks are see-through, so it sits on top of any chat or photo.</p>
       </div>
+    </Sheet>
+  );
+}
+
+function CaptionSheet({ clip, onClose }: { clip: Clip; onClose: () => void }) {
+  const [draft, setDraft] = useState(clip.caption);
+  return (
+    <Sheet title="Caption" tone="lime" icon={<Pencil />} onClose={onClose}>
+      <form
+        className="caption-view"
+        onSubmit={(e) => {
+          e.preventDefault();
+          clips.setCaption(clip.kill.id, draft);
+          onClose();
+        }}
+      >
+        <div className="caption-picks" role="group" aria-label="Captions">
+          {clip.kill.captions.map((text) => (
+            <button key={text} type="button" aria-pressed={cleanCaption(draft) === text} onClick={() => setDraft(text)}>{text}</button>
+          ))}
+        </div>
+        <label>
+          <span className="label">Or write your own<span className="label-hint">{Math.max(0, CAPTION_MAX - draft.length)} left</span></span>
+          <input className="input" value={draft} maxLength={CAPTION_MAX} autoComplete="off" enterKeyHint="done" placeholder="No caption" onChange={(e) => setDraft(e.target.value)} />
+        </label>
+        <button className="btn btn-primary btn-block"><Check />Use it</button>
+      </form>
     </Sheet>
   );
 }

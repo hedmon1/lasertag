@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Flag, LogOut, Menu, RotateCcw, X } from 'lucide-react';
 import type { GameView } from '../net/useGame.ts';
 import { useTicker } from '../net/useGame.ts';
-import { countTrigger, endGame, hitSender, respawn, sendFlash, sendGrenadeHit, sendKillcam, throwGrenade, watchKillcam, type ShotRecord } from '../net/game.ts';
+import { countTrigger, endGame, hitSender, respawn, sendFlash, sendGrenadeHit, sendKillcam, throwGrenade, watchKillcam, type PlayerDoc, type ShotRecord } from '../net/game.ts';
 import { serverNow } from '../net/firebase.ts';
 import { keepAwake } from '../camera/camera.ts';
 import { peopleAI } from '../detect/people.ts';
@@ -14,6 +14,7 @@ import { canRespawn, isProtected, respawnAt, type Life } from '../game/rules.ts'
 import { HURT, isHeavy } from '../game/hurt.ts';
 import { gun as gunById, gunDoc } from '../game/guns.ts';
 import { killFeed, scoreboard } from '../game/score.ts';
+import { captionsFor, factsOf } from '../game/captions.ts';
 import { CameraView, useCameraRig, useScope } from '../ui/CameraView.tsx';
 import { buzz, loadGunSounds, sfx } from '../ui/sound.ts';
 import { Gun } from '../ui/Gun.tsx';
@@ -113,9 +114,16 @@ export function Live({ code, g }: { code: string; g: GameView }) {
   const sendHit = useMemo(() => hitSender(code, uid), [code, uid]);
 
   /** A kill: the photo for the other player, and what the clip and the sticker need. */
-  function killed(shotId: string, res: FireResult, via: 'gun' | 'grenade') {
+  function killed(shotId: string, res: FireResult, via: 'gun' | 'grenade', them: PlayerDoc) {
     const o = res.outcome;
     if (o.kind !== 'hit' || !opponentId) return;
+    const facts = factsOf({
+      me: uid, target: opponentId, shotId, via, head: o.head, distanceM: o.distanceM,
+      now: serverNow(), startAt: meta.startAt ?? 0, shots: shotsNow.current, flashes: flashes.current,
+      hp: players.current[uid]?.life.hp ?? 100,
+      // Their life from before it, and every shot they've fired by now.
+      them: { ...them, fired: players.current[opponentId]?.fired ?? them.fired }, firedBefore: oppLife.current?.fired ?? null,
+    });
     const photo = res.killcam();
     if (photo) sendKillcam(code, shotId, uid, opponentId, photo).catch(() => {});
     replay.keep({
@@ -128,6 +136,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
       gun: myGun.id,
       head: o.head,
       distanceM: o.distanceM,
+      captions: captionsFor(facts),
       area: replay.areaOf(o.box, res),
       photo,
     }).catch((e) => console.warn('The kill was not recorded', e));
@@ -154,7 +163,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
     if (r.ok && r.kill) {
       setMarker({ key: Date.now(), kill: true, head: o.head });
       sfx.kill();
-      killed(r.shotId, res, 'gun');
+      killed(r.shotId, res, 'gun', target);
     }
   }
 
@@ -215,11 +224,21 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         sfx.impact();
         if (r.kill) {
           sfx.kill();
-          killed(r.shotId, res, 'grenade');
+          killed(r.shotId, res, 'grenade', target);
         }
       }, GRENADE.fuseMs);
     },
   });
+
+  // How often they had fired when this life of theirs began, for the captions. Null if this phone
+  // only just came back to the match and doesn't know.
+  const opp = opponentId ? g.players[opponentId] : undefined;
+  const oppLife = useRef<{ spawnAt: number; fired: number | null } | null>(null);
+  useEffect(() => {
+    if (!opp || oppLife.current?.spawnAt === opp.life.spawnAt) return;
+    const { spawnAt } = opp.life;
+    oppLife.current = { spawnAt, fired: spawnAt === 0 ? 0 : oppLife.current ? opp.fired : null };
+  }, [opp]);
 
   // Hear the other player's shots: their trigger count goes up with every shot they fire.
   const oppFired = opponentId ? g.players[opponentId]?.fired ?? 0 : 0;

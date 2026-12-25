@@ -29,6 +29,8 @@ export interface KillFacts {
   distanceM: number | null;
   /** Where the target was in the clip's picture. */
   area: Area;
+  /** Captions to choose from, the best one first (captions.ts). */
+  captions: string[];
   /** The kill cam photo: shown until the clip is made, or in its place. */
   photo: string | null;
 }

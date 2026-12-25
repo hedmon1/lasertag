@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Check, Eye, LogOut, Pencil, Play, Share2, SlidersHorizontal, Swords } from 'lucide-react';
+import { Check, Eye, LogOut, Pencil, Play, QrCode, Share2, SlidersHorizontal, Swords } from 'lucide-react';
 import type { GameView } from '../net/useGame.ts';
 import { SEATS, renamePlayer, setGun, setRules, startGame } from '../net/game.ts';
 import { peopleAI } from '../detect/people.ts';
 import { gameLink, go } from '../ui/router.ts';
 import { save } from '../ui/storage.ts';
 import { GunTile } from '../ui/GunTile.tsx';
+import { LinkButton } from '../ui/LinkButton.tsx';
+import { Qr } from '../ui/Qr.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { savedGun } from '../ui/loadout.ts';
 import { gun as gunById } from '../game/guns.ts';
@@ -20,11 +22,11 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
   const me = g.players[uid];
   const isHost = meta.host === uid;
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(me?.name ?? '');
   const [starting, setStarting] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [scan, setScan] = useState(false);
 
   // Start loading the person detector now so it is ready when the game starts.
   useEffect(() => {
@@ -45,20 +47,6 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
   }, [g.players]);
   const full = seats.every(Boolean);
 
-  async function share() {
-    const url = gameLink(code);
-    try {
-      if (navigator.share) await navigator.share({ title: 'Laser Tag', text: `Join my game: ${code}`, url });
-      else {
-        await navigator.clipboard.writeText(url);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }
-    } catch {
-      /* dismissed */
-    }
-  }
-
   return (
     <main className="page fit lobby">
       <div className="col">
@@ -69,7 +57,7 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
 
         <div className="code-row">
           <div className="code-display" aria-label={`Game code ${code}`}>{code}</div>
-          <button className="btn btn-cyan" onClick={share}>{copied ? <Check /> : <Share2 />}{copied ? 'Copied' : 'Share'}</button>
+          <LinkButton className="btn-cyan" url={gameLink(code)} text={`Join my game: ${code}`} icon={<Share2 />}>Share</LinkButton>
         </div>
 
         <div className="list">
@@ -108,7 +96,10 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
                   <span className={`dot${entry[1].online !== false ? ' on' : ''}`} title={entry[1].online !== false ? 'Online' : 'Offline'} />
                 </>
               ) : (
-                <div className="grow muted">Waiting for a second player</div>
+                <>
+                  <div className="grow muted">Waiting for player 2</div>
+                  <button className="btn btn-small" onClick={() => setScan(true)}><QrCode />QR code</button>
+                </>
               )}
             </div>
           ))}
@@ -152,6 +143,17 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
           )}
         </div>
       </div>
+
+      {/* Gone by itself once they're in. */}
+      {scan && !full && (
+        <Sheet title="QR code" tone="cyan" icon={<QrCode />} onClose={() => setScan(false)}>
+          <div className="scan">
+            <Qr text={gameLink(code)} label={`QR code to join game ${code}`} />
+            <p>Scan it with the other phone's camera to join.</p>
+            <div className="code-display" aria-hidden>{code}</div>
+          </div>
+        </Sheet>
+      )}
 
       {settings && (
         <Sheet title="Settings" tone="yellow" icon={<SlidersHorizontal />} onClose={() => setSettings(false)}>

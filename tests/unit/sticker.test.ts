@@ -137,7 +137,7 @@ describe('the close-up of a hit', () => {
 
 describe('the list of kills', () => {
   const kill = (id: string, at: number): Kill => ({
-    id, round: 'ABCD:1', at, by: 'Ann', target: 'Bob', via: 'gun', gun: 'blip', head: false, distanceM: 4, area: BOX, photo: null,
+    id, round: 'ABCD:1', at, by: 'Ann', target: 'Bob', via: 'gun', gun: 'blip', head: false, distanceM: 4, area: BOX, captions: ["Payback", "Lasted 4 seconds", "Point blank"], photo: null,
     footage: null, portrait: null, gunEvents: [], hits: [], aims: [], sounds: [],
   });
 

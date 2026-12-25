@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { CircleQuestionMark, Crosshair, Eye, Footprints, LogIn, Plus, Ruler, Target, UserRound, Users } from 'lucide-react';
-import { cleanName, createGame, isGameCode, joinGame, normalizeCode, readMeta } from '../net/game.ts';
-import { useUid } from '../net/useGame.ts';
+import { cleanName, isGameCode, joinGame, normalizeCode, readMeta } from '../net/game.ts';
 import { usingEmulators } from '../net/firebase.ts';
 import { go } from '../ui/router.ts';
-import { load, save } from '../ui/storage.ts';
+import { save } from '../ui/storage.ts';
+import { BRAND } from '../ui/brand.ts';
+import { useNewGame } from '../ui/useNewGame.ts';
 import { AttractScene, ControlDeck } from '../ui/Arcade.tsx';
 import { GunTile } from '../ui/GunTile.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -13,35 +14,17 @@ import { askForMotion } from '../ui/viewmodel/motion.ts';
 import { gun as gunById } from '../game/guns.ts';
 
 export function Home() {
-  const { uid, error: authError } = useUid();
-  const [name, setName] = useState(() => load('name'));
+  const { uid, name, setName, nameOk, creating, create, error, setError } = useNewGame();
   const [code, setCode] = useState('');
-  const [busy, setBusy] = useState<'create' | 'join' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
   const [help, setHelp] = useState(false);
   const [equipped] = useState(() => gunById(savedGun()));
-
-  const nameOk = cleanName(name).length > 0;
-
-  async function onCreate() {
-    if (!uid || !nameOk) return;
-    askForMotion();
-    setBusy('create');
-    setError(null);
-    save('name', cleanName(name));
-    try {
-      go(`g/${await createGame(uid, name, equipped.id)}`);
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(null);
-    }
-  }
 
   async function onJoin() {
     const c = normalizeCode(code);
     if (!uid || !nameOk || !isGameCode(c)) return;
     askForMotion();
-    setBusy('join');
+    setJoining(true);
     setError(null);
     save('name', cleanName(name));
     try {
@@ -56,7 +39,7 @@ export function Home() {
       go(`g/${c}`);
     } catch (e) {
       setError((e as Error).message);
-      setBusy(null);
+      setJoining(false);
     }
   }
 
@@ -66,7 +49,7 @@ export function Home() {
       <section className="cabinet">
         <div className="marquee">
           <div className="bulbs" aria-hidden />
-          <h1 className="marquee-title"><span>Laser</span> <span className="hl">Tag</span></h1>
+          <h1 className="marquee-title"><span>{BRAND.name[0]}</span> <span className="hl">{BRAND.name[1]}</span></h1>
           <p className="marquee-sub">2 players, phone cameras</p>
           <div className="bulbs" aria-hidden />
         </div>
@@ -89,9 +72,9 @@ export function Home() {
             <input className="input" value={name} maxLength={16} autoComplete="nickname" placeholder="Name" onChange={(e) => setName(e.target.value)} />
           </span>
         </label>
-        <button className="btn btn-primary btn-block" disabled={!uid || !nameOk || !!busy} onClick={onCreate}>
+        <button className="btn btn-primary btn-block" disabled={!uid || !nameOk || creating || joining} onClick={create}>
           <Plus />
-          {busy === 'create' ? 'Creating…' : 'Create game'}
+          {creating ? 'Creating…' : 'Create game'}
         </button>
         <div className="divider">or join with a code</div>
         <div className="row">
@@ -106,12 +89,12 @@ export function Home() {
             onChange={(e) => setCode(normalizeCode(e.target.value))}
             onKeyDown={(e) => e.key === 'Enter' && onJoin()}
           />
-          <button className="btn btn-cyan" style={{ alignSelf: 'stretch' }} disabled={!uid || !nameOk || !isGameCode(code) || !!busy} onClick={onJoin}>
+          <button className="btn btn-cyan" style={{ alignSelf: 'stretch' }} disabled={!uid || !nameOk || !isGameCode(code) || creating || joining} onClick={onJoin}>
             <LogIn />
-            {busy === 'join' ? 'Joining…' : 'Join'}
+            {joining ? 'Joining…' : 'Join'}
           </button>
         </div>
-        {(error || authError) && <div className="error">{error ?? authError}</div>}
+        {error && <div className="error">{error}</div>}
       </section>
 
       <section className="extras">

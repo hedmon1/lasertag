@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 import { readFileSync } from 'node:fs';
+import { BRAND, GAME_NAME } from './src/ui/brand.ts';
 
 const mediapipeVersion = JSON.parse(readFileSync(new URL('./node_modules/@mediapipe/tasks-vision/package.json', import.meta.url), 'utf8')).version;
 
@@ -19,8 +20,14 @@ const emulatorProxy = {
   '/emulator/': { target: 'http://127.0.0.1:9099' },
 };
 
+/** Puts the game's name and address in index.html, for the title and link previews. */
+const brandInPage = {
+  name: 'brand-in-page',
+  transformIndexHtml: (html: string) => html.replaceAll('{{name}}', GAME_NAME).replaceAll('{{about}}', BRAND.about).replaceAll('{{address}}', BRAND.address),
+};
+
 export default defineConfig({
-  plugins: [react(), ...(https ? [basicSsl()] : [])],
+  plugins: [react(), brandInPage, ...(https ? [basicSsl()] : [])],
   define: { __MEDIAPIPE_VERSION__: JSON.stringify(mediapipeVersion) },
   server: {
     host: true,

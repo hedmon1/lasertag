@@ -166,7 +166,7 @@ export function words(ctx: Ctx, text: string, font: string, size: number, x: num
 }
 
 /** A flat plate with a black outline and a hard shadow, like the game's buttons. */
-function plate(ctx: Ctx, x: number, y: number, w: number, h: number, color: string, edge = 7) {
+export function plate(ctx: Ctx, x: number, y: number, w: number, h: number, color: string, edge = 7) {
   ctx.fillStyle = C.ink;
   ctx.fillRect(x - w / 2 - edge + 8, y - h / 2 - edge + 8, w + edge * 2, h + edge * 2);
   ctx.fillRect(x - w / 2 - edge, y - h / 2 - edge, w + edge * 2, h + edge * 2);
@@ -185,7 +185,9 @@ export function drawFinalBanner(ctx: Ctx, s: number) {
 export interface Words {
   by: string;
   target: string;
+  /** What it says about them, '' for nothing, and how it was done. */
   caption: string;
+  how: string;
 }
 
 /** Stamped on the freeze frame, `s` seconds after it stopped. */
@@ -213,11 +215,12 @@ export function drawStamp(ctx: Ctx, s: number, w: Words) {
   if (s < 0.16) return;
   words(ctx, w.target.toUpperCase(), PIXEL, 50, W / 2, 692, 620, C.paper, 6);
   words(ctx, `BY ${w.by.toUpperCase()}`, PIXEL, 34, W / 2, 922, 620, C.lime, 5);
-  if (s < 0.45 || !w.caption) return;
+  if (s < 0.45) return;
   ctx.font = `50px ${TERM}`;
-  const wide = Math.min(600, ctx.measureText(w.caption).width);
-  plate(ctx, W / 2, 994, wide + 44, 66, C.shade, 5);
-  words(ctx, w.caption, TERM, 50, W / 2, 1010, 600, C.paper);
+  const wide = Math.min(600, Math.max(ctx.measureText(w.caption || w.how).width, 200));
+  plate(ctx, W / 2, w.caption ? 1014 : 994, wide + 44, w.caption ? 106 : 66, C.shade, 5);
+  words(ctx, w.caption || w.how, TERM, 50, W / 2, 1010, 600, C.paper);
+  if (w.caption) words(ctx, w.how, TERM, 38, W / 2, 1052, 600, C.muted);
 }
 
 /** The last second: the game's name and where to play it. */

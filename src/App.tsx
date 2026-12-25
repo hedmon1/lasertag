@@ -1,7 +1,8 @@
 import { lazy, Suspense } from 'react';
-import { useRoute } from './ui/router.ts';
+import { challenger, useRoute } from './ui/router.ts';
 import { Home } from './screens/Home.tsx';
 import { Armory } from './screens/Armory.tsx';
+import { Challenge } from './screens/Challenge.tsx';
 import { isGameCode, normalizeCode } from './net/game.ts';
 
 // Camera screens pull in the AI runtime; load them only when needed.
@@ -14,6 +15,7 @@ export function App() {
   const [first, second] = path;
   let screen = <Home />;
   if (first === 'g' && second && isGameCode(normalizeCode(second))) screen = <GameRoute code={normalizeCode(second)} />;
+  else if (first === 'vs') screen = <Challenge from={challenger(second)} />;
   else if (first === 'practice') screen = <Practice />;
   else if (first === 'armory') screen = <Armory />;
   else if (first === 'range') screen = <RangeTest />;
