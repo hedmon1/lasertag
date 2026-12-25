@@ -399,7 +399,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         {flash.throws > 0 && <ThrownFlashbang key={flash.throws} />}
         {grenade.throws > 0 && <ThrownGrenade key={`g${grenade.throws}`} />}
         {warning !== null && <GrenadeWarning start={warning} />}
-        <Gun gun={myGun.id} shots={weapon.shots} reloading={weapon.reloading} empty={weapon.ammo === 0} />
+        <Gun gun={myGun.id} held={started && !!me?.life.alive} scoped={scope.scoped} shots={weapon.shots} reloading={weapon.reloading} empty={weapon.ammo === 0} />
         <Controls
           gun={myGun}
           weapon={weapon}

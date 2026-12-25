@@ -7,6 +7,7 @@ import { leaderKills, scoreboard } from '../game/score.ts';
 import { go } from '../ui/router.ts';
 import { load, save } from '../ui/storage.ts';
 import { savedGun } from '../ui/loadout.ts';
+import { askForMotion } from '../ui/viewmodel/motion.ts';
 import { Lobby } from './Lobby.tsx';
 import { Live } from './Live.tsx';
 import { Scoreboard } from './Scoreboard.tsx';
@@ -88,6 +89,7 @@ function JoinPanel({ code, g }: { code: string; g: GameView }) {
         className="btn btn-primary btn-block"
         disabled={!g.uid || !name.trim() || busy}
         onClick={async () => {
+          askForMotion();
           setBusy(true);
           setError(null);
           save('name', name.trim());

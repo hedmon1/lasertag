@@ -3,6 +3,7 @@ import { openCamera, savedQuality, type CameraHandle, type Quality } from '../ca
 import { PeoplePipeline } from '../detect/peoplePipeline.ts';
 import { peopleAI } from '../detect/people.ts';
 import { drawOverlay } from './overlay.ts';
+import { motionAnswered } from './viewmodel/motion.ts';
 
 export interface CameraRig {
   video: HTMLVideoElement;
@@ -23,8 +24,10 @@ export function useCameraRig(quality: Quality = savedQuality()) {
     let cancelled = false;
     let made: CameraRig | null = null;
     setError(null);
-    openCamera(video, quality).then(
+    // One question at a time: the phone may still be asking about motion.
+    motionAnswered().then(() => (cancelled ? null : openCamera(video, quality))).then(
       (camera) => {
+        if (!camera) return;
         if (cancelled) return camera.stop();
         peopleAI.load();
         const pipeline = new PeoplePipeline(video);

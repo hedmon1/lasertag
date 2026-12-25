@@ -1,13 +1,19 @@
 // The gun in your hands: the equipped gun in 3D, low on the right and pointing into the scene
-// (ui/viewmodel). Each shot kicks it back, works its action, flashes the muzzle, throws a casing
-// and sends a tracer into the crosshair. A reload dips it for the magazine swap.
+// (ui/viewmodel). It comes up from below, kicks with each shot, dips for a reload, drops out of
+// view for the scope and sways as you turn. This keeps the list of what happened; pose.ts works
+// out the gun from it.
 import { useEffect, useRef, useState } from 'react';
 import { gun as gunById, type GunId } from '../game/guns.ts';
-import { FEEL, REST, poseAt, restsAt, type GunEvents } from './viewmodel/pose.ts';
+import { watchTurns } from './viewmodel/motion.ts';
+import { FEEL, forget, poseAt, restsAt, type GunEvent } from './viewmodel/pose.ts';
 import type { ViewModel } from './viewmodel/viewmodel.ts';
 
 interface Props {
   gun: GunId;
+  /** In your hands: the game is on and you're up. Otherwise it's out of view. */
+  held: boolean;
+  /** Looking through the scope, which takes the gun out of view. */
+  scoped: boolean;
   /** Goes up by one per shot; each change plays the shot. */
   shots: number;
   reloading: boolean;
@@ -28,16 +34,25 @@ const SPREAD: Partial<Record<GunId, [number, number][]>> = { boomstick: [[0, 0],
 
 /** Sharper than this costs battery and can't be seen. */
 const MAX_RATIO = 2;
+/** While the gun only breathes and sways it's drawn 30 times a second, as often as the camera
+ *  picture behind it changes. A little under, so it takes every second frame of 60. */
+const CALM_MS = 28;
+/** What happened is kept this long, and tidied up once the list gets this full. */
+const KEEP_MS = 6000;
+const FULL = 900;
 
-/** Draws the gun while it moves and stops once it rests, so a still gun costs nothing. */
+/** Keeps the list of what happened to the gun, and draws it for as long as it's in view. */
 class Stage {
   readonly model: ViewModel;
-  events: GunEvents = { shotAt: -Infinity, reloadAt: -Infinity, empty: false };
+  events: GunEvent[] = [];
   private canvas: HTMLCanvasElement;
   private box: HTMLElement;
   private raf = 0;
+  private drawnAt = -Infinity;
+  private restsAt = -Infinity;
   private still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private watch: ResizeObserver;
+  private unwatchTurns: () => void = () => {};
 
   constructor(model: ViewModel, canvas: HTMLCanvasElement, box: HTMLElement) {
     this.model = model;
@@ -47,6 +62,7 @@ class Stage {
     this.watch.observe(canvas);
     // A phone can take the graphics memory back while the page is in the background.
     canvas.addEventListener('webglcontextrestored', this.draw);
+    if (!this.still) this.unwatchTurns = watchTurns((left, up) => this.add({ kind: 'turn', at: performance.now(), left, up }));
     this.fit();
   }
 
@@ -63,31 +79,62 @@ class Stage {
     this.draw();
   }
 
-  draw = () => {
+  /** A different gun, not in your hands yet. */
+  take(id: GunId) {
+    this.model.setGun(id);
+    this.events = [];
+  }
+
+  /** Brings the gun up or puts it away, or looks through the scope or stops. */
+  set(kind: 'hold' | 'scope', on: boolean) {
+    const was = this.events.findLast((e) => e.kind === kind) as { on: boolean } | undefined;
+    if ((was?.on ?? false) !== on) this.add({ kind, at: performance.now(), on });
+  }
+
+  add(e: GunEvent) {
+    if (this.events.length >= FULL) this.events = forget(this.events, e.at - KEEP_MS);
+    this.events.push(e);
     const { id } = this.model;
-    if (id) this.model.draw(this.still ? REST : poseAt(gunById(id), performance.now(), this.events));
+    if (e.kind === 'turn' || !id) return;
+    this.restsAt = restsAt(gunById(id), this.events);
+    if (this.still) this.draw();
+    else if (!this.raf) this.raf = requestAnimationFrame(this.frame);
+  }
+
+  /** Runs while there's a gun to see. */
+  private frame = () => {
+    const now = performance.now();
+    let hidden = false;
+    if (now < this.restsAt || now - this.drawnAt >= CALM_MS) hidden = this.draw();
+    this.raf = hidden && now >= this.restsAt ? 0 : requestAnimationFrame(this.frame);
   };
 
-  /** Something happened: draw every frame until it has played out. */
-  play() {
-    cancelAnimationFrame(this.raf);
-    const step = () => {
-      this.draw();
-      const { id } = this.model;
-      if (id && !this.still && performance.now() < restsAt(gunById(id), this.events)) this.raf = requestAnimationFrame(step);
-    };
-    step();
+  /** Draws the gun as it is right now. True if it's out of view. */
+  draw = (): boolean => {
+    const { id } = this.model;
+    if (!id) return true;
+    this.drawnAt = performance.now();
+    const pose = poseAt(gunById(id), this.drawnAt, this.events, this.still);
+    this.model.draw(pose);
+    return pose.hidden;
+  };
+
+  /** In your hands, with nothing left to play out. */
+  get ready(): boolean {
+    const { id } = this.model;
+    return !!id && performance.now() >= this.restsAt && !poseAt(gunById(id), performance.now(), this.events, this.still).hidden;
   }
 
   stop() {
     cancelAnimationFrame(this.raf);
     this.watch.disconnect();
+    this.unwatchTurns();
     this.canvas.removeEventListener('webglcontextrestored', this.draw);
     this.model.dispose();
   }
 }
 
-export function Gun({ gun: id, shots, reloading, empty }: Props) {
+export function Gun({ gun: id, held, scoped, shots, reloading, empty }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [stage, setStage] = useState<Stage | null>(null);
@@ -113,19 +160,13 @@ export function Gun({ gun: id, shots, reloading, empty }: Props) {
     };
   }, []);
 
+  // In this order: a new gun starts out of view, then everything after says what happens to it.
+  useEffect(() => stage?.take(id), [stage, id]);
+  useEffect(() => stage?.set('hold', held), [stage, id, held]);
+  useEffect(() => stage?.set('scope', scoped), [stage, id, scoped]);
   useEffect(() => {
-    if (!stage) return;
-    stage.model.setGun(id);
-    stage.events = { shotAt: -Infinity, reloadAt: -Infinity, empty: stage.events.empty };
-    stage.draw();
-  }, [stage, id]);
-
-  useEffect(() => {
-    if (!stage) return;
-    stage.events.empty = empty;
-    stage.events.reloadAt = reloading ? performance.now() : -Infinity;
-    stage.play();
-  }, [stage, reloading, empty]);
+    if (reloading) stage?.add({ kind: 'reload', at: performance.now() });
+  }, [stage, id, reloading]);
 
   useEffect(() => {
     if (!shots) return;
@@ -133,10 +174,7 @@ export function Gun({ gun: id, shots, reloading, empty }: Props) {
     const [x1, y1] = stage?.model.muzzle() ?? [innerWidth * 0.6, innerHeight * 0.75];
     setTracers((SPREAD[id] ?? [[0, 0]]).map(([dx, dy], i) => ({ key: shots * 10 + i, x1, y1, x2: cx + dx, y2: cy + dy })));
     setKick(true);
-    if (stage) {
-      stage.events.shotAt = performance.now();
-      stage.play();
-    }
+    stage?.add({ kind: 'shot', at: performance.now(), last: empty });
     const t1 = setTimeout(() => setTracers([]), 200);
     const t2 = setTimeout(() => setKick(false), FEEL[id].ms);
     return () => {

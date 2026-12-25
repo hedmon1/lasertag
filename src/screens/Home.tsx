@@ -9,6 +9,7 @@ import { AttractScene, ControlDeck } from '../ui/Arcade.tsx';
 import { GunTile } from '../ui/GunTile.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { savedGun } from '../ui/loadout.ts';
+import { askForMotion } from '../ui/viewmodel/motion.ts';
 import { gun as gunById } from '../game/guns.ts';
 
 export function Home() {
@@ -24,6 +25,7 @@ export function Home() {
 
   async function onCreate() {
     if (!uid || !nameOk) return;
+    askForMotion();
     setBusy('create');
     setError(null);
     save('name', cleanName(name));
@@ -38,6 +40,7 @@ export function Home() {
   async function onJoin() {
     const c = normalizeCode(code);
     if (!uid || !nameOk || !isGameCode(c)) return;
+    askForMotion();
     setBusy('join');
     setError(null);
     save('name', cleanName(name));
@@ -114,7 +117,7 @@ export function Home() {
       <section className="extras">
         <GunTile gun={equipped} action="Armory" href="#/armory" />
         <div className="row">
-          <a className="btn btn-small grow" href="#/practice"><Target />Practice</a>
+          <a className="btn btn-small grow" href="#/practice" onClick={askForMotion}><Target />Practice</a>
           <button className="btn btn-small grow" onClick={() => setHelp(true)}><CircleQuestionMark />Help</button>
         </div>
       </section>

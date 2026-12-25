@@ -8,7 +8,7 @@ import { SHAPES } from '../gunShapes.ts';
 import { ARM, HAND, PIVOT, WRIST } from './hand.ts';
 import { frameOf, holdOf, project, type Frame } from './layout.ts';
 import { boxesGeometry, gunMaterial, toThree } from './mesh.ts';
-import { FEEL, type Pose } from './pose.ts';
+import { FEEL, MAX_CASINGS, type Pose } from './pose.ts';
 
 // The colours are the Armory's exact colours, so nothing converts them.
 ColorManagement.enabled = false;
@@ -39,12 +39,13 @@ const v3 = (v: V3) => new Vector3(...toThree(v));
 export interface Rig {
   /** Where the gun is held. */
   holder: Group;
-  /** Recoil and the reload turn this about the hand. */
+  /** Everything that moves the gun turns this about the hand. */
   gun: Group;
   body: Mesh;
   action: Mesh;
   flash: Group;
-  casing: Mesh;
+  /** Enough for a burst; the ones in the air are shown. */
+  casings: Mesh[];
 }
 
 export function buildRig(id: GunId, material: ShaderMaterial, glow: ShaderMaterial): Rig {
@@ -60,9 +61,13 @@ export function buildRig(id: GunId, material: ShaderMaterial, glow: ShaderMateri
   flash.scale.setScalar(FEEL[id].flash);
   flash.visible = false;
 
-  const casing = mesh(casingBox(id === 'boomstick' ? '#ff4d4d' : YELLOW));
-  if (id === 'boomstick') casing.scale.setScalar(1.7);
-  casing.visible = false;
+  const spent = boxesGeometry(casingBox(id === 'boomstick' ? '#ff4d4d' : YELLOW));
+  const casings = Array.from({ length: MAX_CASINGS }, () => {
+    const casing = new Mesh(spent, material);
+    if (id === 'boomstick') casing.scale.setScalar(1.7);
+    casing.visible = false;
+    return casing;
+  });
 
   const arm = mesh(ARM);
   arm.position.copy(v3(WRIST));
@@ -71,7 +76,7 @@ export function buildRig(id: GunId, material: ShaderMaterial, glow: ShaderMateri
   // `gun` turns about the hand, so everything in it hangs off that point.
   const all = new Group();
   all.position.copy(v3(PIVOT)).negate();
-  all.add(body, action, mesh(HAND), arm, flash, casing);
+  all.add(body, action, mesh(HAND), arm, flash, ...casings);
   const gun = new Group();
   gun.position.copy(v3(PIVOT));
   gun.add(all);
@@ -81,7 +86,29 @@ export function buildRig(id: GunId, material: ShaderMaterial, glow: ShaderMateri
   holder.position.copy(v3(h.at));
   holder.rotation.set(h.pitch, h.yaw, h.roll, 'YXZ');
   holder.add(gun);
-  return { holder, gun, body, action, flash, casing };
+  return { holder, gun, body, action, flash, casings };
+}
+
+/** Moves the gun and its parts into a pose. */
+export function poseRig(id: GunId, rig: Rig, p: Pose) {
+  const { ejection, travel } = SHAPES[id];
+  const { holder, gun, action, flash, casings } = rig;
+  holder.visible = !p.hidden;
+  gun.position.copy(v3(PIVOT)).add(new Vector3(p.right, p.lift, p.back));
+  gun.rotation.set(p.climb, p.swing, p.tip, 'YXZ');
+  action.position.copy(v3(travel)).multiplyScalar(p.action);
+  flash.visible = p.flash !== null;
+  flash.rotation.z = p.flash ?? 0;
+  casings.forEach((casing, i) => {
+    const thrown = p.casings[i];
+    casing.visible = !!thrown;
+    if (!thrown) return;
+    // Up and to the right, tumbling.
+    const { t, side } = thrown;
+    const [x, y, z] = ejection;
+    casing.position.copy(v3([x + (1.5 + 0.3 * side) * t, y + (1.9 - 0.2 * side) * t - 4.5 * t * t, z - (0.3 + 0.4 * side) * t]));
+    casing.rotation.set((9 + 3 * side) * t, 14 * t, 6 * t);
+  });
 }
 
 export class ViewModel {
@@ -124,21 +151,9 @@ export class ViewModel {
 
   draw(p: Pose) {
     if (!this.id || !this.rig) return;
-    const shape = SHAPES[this.id];
-    const { gun, action, flash, casing } = this.rig;
-    gun.position.copy(v3(PIVOT)).add(new Vector3(0, p.lift, p.back));
-    gun.rotation.set(p.climb, 0, p.tip, 'YXZ');
-    action.position.copy(v3(shape.travel)).multiplyScalar(p.action);
-    flash.visible = p.flash;
-    this.material.uniforms.flash.value = p.flash ? 0.3 : 0;
-    casing.visible = p.casing !== null;
-    if (p.casing !== null) {
-      // Thrown up and to the right, tumbling.
-      const t = p.casing;
-      const [x, y, z] = shape.ejection;
-      casing.position.copy(v3([x + 1.5 * t, y + 1.9 * t - 4.5 * t * t, z - 0.3 * t]));
-      casing.rotation.set(9 * t, 14 * t, 6 * t);
-    }
+    poseRig(this.id, this.rig, p);
+    // The flash lights up the gun behind it.
+    this.material.uniforms.flash.value = p.flash === null ? 0 : 0.3;
     this.renderer.render(this.scene, this.camera);
   }
 

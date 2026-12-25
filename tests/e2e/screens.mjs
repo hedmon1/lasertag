@@ -26,8 +26,8 @@ const MIN_TAP = 40;
 export async function misfits(page, screen, parts, { shots = true, hud = false } = {}) {
   const before = page.viewportSize();
   const problems = [];
-  // The 3D gun loads on its own, a moment after the screen.
-  if (hud) await page.waitForFunction(() => !document.querySelector('.gun') || window.__ltGun?.model.id, null, { timeout: 15000 });
+  // The 3D gun loads on its own, a moment after the screen, then comes up from below.
+  if (hud) await gunReady(page);
   for (const { w, h, safe } of SIZES) {
     const at = `${w}x${h}`;
     await page.setViewportSize({ width: w, height: h });
@@ -113,6 +113,30 @@ function hudClashes() {
     return { r: { left: at.left + x0 * k, top: at.top + y0 * k, right: at.left + x1 * k, bottom: at.top + y1 * k }, share: (n * k * k) / (innerWidth * innerHeight), covers };
   }
 }
+
+const gunReady = (page) => page.waitForFunction(() => !document.querySelector('.gun') || window.__ltGun?.ready, null, { timeout: 15000 });
+
+/** How many pixels of the gun are on the screen right now. */
+export const gunInView = (page) => page.evaluate(() => {
+  window.__ltGun.draw(); // the pixels can only be read straight after drawing
+  const gl = document.querySelector('.gun canvas').getContext('webgl2');
+  const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+  const px = new Uint8Array(w * h * 4);
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  let n = 0;
+  for (let i = 3; i < px.length; i += 4) if (px[i]) n++;
+  return n;
+});
+
+/** How often the gun is drawn in a second. */
+const gunFrames = (page) => page.evaluate(async () => {
+  const { model } = window.__ltGun, draw = model.draw;
+  let n = 0;
+  model.draw = (p) => (n++, draw.call(model, p));
+  await new Promise((r) => setTimeout(r, 1000));
+  delete model.draw;
+  return n;
+});
 
 /** Everything on the scoreboard that has to be on its first screen. */
 export function scoreboardParts(page, { host, kill }) {
@@ -305,7 +329,80 @@ export async function practiceMatch(A, _B, { app, check, say }) {
   await A.waitForFunction(() => document.querySelectorAll('.stats.log > div').length === 6, null, { timeout: 5000 });
   await fits(A, 'practice-results', { ...thumbs(A), 'the results*': A.locator('.stats') }, { hud: true });
 
+  await gunMoves(A, { app, check, say, practice });
+
   await A.goto(`${app}#/range`);
   await A.getByText(/Person \d+% sure/).first().waitFor({ timeout: 15000 });
   await fits(A, 'range', { SCOPE: button(A, 'SCOPE'), RESET: button(A, 'RESET'), 'Back*': A.getByRole('link', { name: 'Back' }), 'the readings*': A.getByTestId('range-stats') }, { hud: true });
+}
+
+/** The gun coming up, dropping for the scope and swaying with the phone. */
+async function gunMoves(A, { app, check, say, practice }) {
+  say('The gun in your hands');
+  await A.setViewportSize(SIDEWAYS);
+  await practice('triplet');
+  await gunReady(A);
+  const up = await gunInView(A), calm = await gunFrames(A);
+  check(up > 5000 && calm >= 10 && calm <= 45, `It comes up, then breathes at ${calm} frames a second (${up} pixels)`);
+  await button(A, 'SCOPE').dispatchEvent('pointerdown', { pointerId: 1 });
+  await A.waitForTimeout(500);
+  const scoped = await gunInView(A), hidden = await gunFrames(A);
+  check(scoped === 0 && hidden === 0, `Scope drops it out of view, and nothing is drawn (${scoped} pixels, ${hidden} frames)`);
+  await button(A, 'SCOPE').dispatchEvent('pointerup', { pointerId: 1 });
+  await gunReady(A);
+  check((await gunInView(A)) > 5000, 'Letting go brings it back');
+
+  // The phone turns left for a third of a second, then holds still.
+  const [behind, after] = await A.evaluate(async () => {
+    const muzzle = () => (window.__ltGun.draw(), window.__ltGun.model.muzzle()[0]);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const from = muzzle();
+    let most = 0;
+    for (let i = 0; i < 20; i++) {
+      window.dispatchEvent(new DeviceMotionEvent('devicemotion', { rotationRate: { alpha: 0, beta: 120, gamma: 0 } }));
+      await wait(16);
+      most = Math.max(most, muzzle() - from);
+    }
+    await wait(1000);
+    return [most, muzzle() - from];
+  });
+  check(behind > 6 && behind < 40 && Math.abs(after) < 6, `Turning the phone left leaves it ${behind.toFixed(0)} px behind, and it catches up (${after.toFixed(1)} px)`);
+
+  await A.emulateMedia({ reducedMotion: 'reduce' });
+  await practice('triplet');
+  await gunReady(A);
+  const still = await gunFrames(A);
+  await button(A, 'SCOPE').dispatchEvent('pointerdown', { pointerId: 1 });
+  const gone = await gunInView(A);
+  await button(A, 'SCOPE').dispatchEvent('pointerup', { pointerId: 1 });
+  check(still === 0 && gone === 0 && (await gunInView(A)) > 5000, `With reduced motion it's drawn once and stays put, and Scope still hides it (${still} frames)`);
+  await A.emulateMedia({ reducedMotion: null });
+
+  // An iPhone asks about motion on the tap that starts a game, and the camera waits its turn.
+  const phone = await A.context().newPage();
+  await phone.addInitScript(() => {
+    window.asked = [];
+    DeviceMotionEvent.requestPermission = () => (window.asked.push('motion'), new Promise((r) => (window.answer = r)));
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => (window.asked.push('camera'), open(c));
+  });
+  await phone.goto(`${app}#/`);
+  await phone.getByLabel('Your name').fill('Ann');
+  const onHome = await phone.evaluate(() => window.asked.join(', '));
+  await phone.getByRole('link', { name: 'Practice' }).click();
+  await phone.locator('.crosshair').waitFor({ timeout: 8000 });
+  await phone.waitForTimeout(700);
+  const first = await phone.evaluate(() => window.asked.join(', '));
+  await phone.evaluate(() => window.answer('denied'));
+  await phone.waitForFunction(() => window.__ltGun?.ready, null, { timeout: 15000 });
+  await phone.getByTestId('fire').dispatchEvent('pointerdown');
+  const both = await phone.evaluate(() => window.asked.join(', '));
+  check(onHome === '' && first === 'motion' && both === 'motion, camera', `A phone that has to ask does it on the Practice tap, then asks for the camera ("${both}")`);
+  await phone.getByRole('link', { name: 'Back' }).click();
+  await phone.getByRole('link', { name: 'Practice' }).click();
+  await phone.waitForFunction(() => window.asked.filter((x) => x === 'camera').length === 2, null, { timeout: 8000 });
+  check((await phone.evaluate(() => window.asked.filter((x) => x === 'motion').length)) === 1, 'After a no, it never asks again');
+  await phone.close();
+  // A tab in the background doesn't draw.
+  await A.bringToFront();
 }

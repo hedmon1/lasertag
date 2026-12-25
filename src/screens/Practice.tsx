@@ -126,7 +126,7 @@ export function Practice() {
         {marker && <HitMarker key={`marker-${marker.key}`} kill={false} head={marker.head} />}
         {flash.throws > 0 && <ThrownFlashbang key={flash.throws} />}
         {grenade.throws > 0 && <ThrownGrenade key={`g${grenade.throws}`} />}
-        <Gun gun={g.id} shots={weapon.shots} reloading={weapon.reloading} empty={weapon.ammo === 0} />
+        <Gun gun={g.id} held={!!rig} scoped={scope.scoped} shots={weapon.shots} reloading={weapon.reloading} empty={weapon.ammo === 0} />
         <Controls gun={g} weapon={weapon} scope={scope} grenade={grenade} flash={flash} grenadeArmed={inBlastRange} flashArmed={inView} disabled={!rig} />
       </div>
       {(error || detector === 'failed') && (

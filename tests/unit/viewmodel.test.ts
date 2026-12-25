@@ -1,12 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { Group, Mesh, Object3D, Vector3 } from 'three';
-import { GUNS, gun as gunById } from '../../src/game/guns.ts';
+import { GUNS } from '../../src/game/guns.ts';
 import { SHAPES } from '../../src/ui/gunShapes.ts';
 import type { V2 } from '../../src/ui/gunModel.ts';
 import { frameOf, holdOf, project, type Frame } from '../../src/ui/viewmodel/layout.ts';
 import { boxesGeometry, gunMaterial, toThree } from '../../src/ui/viewmodel/mesh.ts';
-import { FEEL, REST, poseAt, restsAt, type GunEvents } from '../../src/ui/viewmodel/pose.ts';
-import { buildRig } from '../../src/ui/viewmodel/viewmodel.ts';
+import { BOB, MAX_CASINGS, REST, SWAY, poseAt, type GunEvent, type Pose } from '../../src/ui/viewmodel/pose.ts';
+import { buildRig, poseRig } from '../../src/ui/viewmodel/viewmodel.ts';
 
 /** Screens, and how far above the bottom the gun rests (theme.css: `.gun { --rest }`). */
 const SCREENS: [name: string, w: number, h: number, up: number][] = [
@@ -35,14 +35,36 @@ function onScreen(f: Frame, ...parts: Mesh[]): V2[] {
       .map((v) => project(f, [v.x, v.y, -v.z]));
   });
 }
+/** Points all along their edges: a long edge can cross something that neither of its ends touches. */
+function edges(f: Frame, ...parts: Mesh[]): V2[] {
+  return parts.flatMap((m) => {
+    const at = m.geometry.getAttribute('position'), index = m.geometry.getIndex()!;
+    const v = Array.from({ length: at.count }, (_, i) => new Vector3().fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld));
+    const pts: V2[] = [];
+    for (let i = 0; i < index.count; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) for (let k = 0; k < 6; k++) {
+      const p = v[index.getX(i + a)].clone().lerp(v[index.getX(i + b)], k / 6);
+      if (-p.z > 0.12) pts.push(project(f, [p.x, p.y, -p.z]));
+    }
+    return pts;
+  });
+}
 function pointOf(f: Frame, o: Object3D, p: [number, number, number]): V2 {
   const v = o.localToWorld(new Vector3(...toThree(p)));
   return project(f, [v.x, v.y, -v.z]);
 }
 
-describe.each(GUNS.map((g) => [g.id] as const))('%s in first person', (id) => {
+/** Raised a while ago. */
+const UP: GunEvent = { kind: 'hold', at: 0, on: true };
+const NOW = 20_000;
+
+describe.each(GUNS.map((g) => [g.id, g] as const))('%s in first person', (id, g) => {
   const rig = rigs.get(id)!;
   const shape = SHAPES[id];
+  const pose = (p: Pose) => {
+    poseRig(id, rig, p);
+    rig.holder.updateMatrixWorld(true);
+  };
+  afterEach(() => pose(REST));
 
   it.each(SCREENS)('sits low on the right and clear of the crosshair: %s', (_name, w, h, up) => {
     const f = frameOf(w, h, h - up);
@@ -57,6 +79,17 @@ describe.each(GUNS.map((g) => [g.id] as const))('%s in first person', (id) => {
     expect(h - top).toBeGreaterThan(h * 0.27);
   });
 
+  it.each(SCREENS)('stays that way through a whole breath: %s', (_name, w, h, up) => {
+    const f = frameOf(w, h, h - up);
+    for (let t = 0; t < 2 * BOB.ms; t += 150) {
+      pose(poseAt(g, NOW + t, [UP]));
+      const pts = edges(f, rig.body, rig.action);
+      // Half a pixel more, for the soft edge it's painted with.
+      expect(pts.filter(([x, y]) => x < w / 2 + 32.5 && y < h / 2 + 32.5), `${t} ms in`).toEqual([]);
+      expect(pts.every(([x]) => x > w / 2 + 16)).toBe(true);
+    }
+  });
+
   it.each(SCREENS)('points into the scene towards the crosshair: %s', (_name, w, h, up) => {
     const f = frameOf(w, h, h - up);
     const rear = pointOf(f, rig.body, [0, shape.bore, 0]), tip = pointOf(f, rig.body, [0, shape.bore, shape.muzzle]);
@@ -65,6 +98,55 @@ describe.each(GUNS.map((g) => [g.id] as const))('%s in first person', (id) => {
     expect(steep).toBeGreaterThan(15);
     expect(steep).toBeLessThan(45);
     expect(Math.hypot(tip[0] - w / 2, tip[1] - h / 2)).toBeLessThan(Math.hypot(rear[0] - w / 2, rear[1] - h / 2));
+  });
+
+  // Everything that can happen to it, a frame at a time.
+  const shots = Array.from({ length: 12 }, (_, i): GunEvent => ({ kind: 'shot', at: NOW + i * (g.burst?.gapMs ?? g.fireMs), last: false }));
+  const turning = (left: number, up: number): GunEvent[] => Array.from({ length: 60 }, (_, i) => ({ kind: 'turn', at: NOW + i * 16, left, up }));
+  const MOVES: [string, GunEvent[], number][] = [
+    ['coming up', [{ kind: 'hold', at: NOW, on: true }], 900],
+    ['firing without a break', [UP, ...shots], 12 * (g.burst?.gapMs ?? g.fireMs) + 600],
+    ['reloading', [UP, { kind: 'reload', at: NOW }], g.reloadMs],
+    ['spinning right', [UP, ...turning(-0.2, 0)], 1500],
+    ['spinning left', [UP, ...turning(0.2, 0)], 1500],
+    ['swinging down', [UP, ...turning(0, -0.2)], 1500],
+    ['swinging up', [UP, ...turning(0, 0.2)], 1500],
+  ];
+  it.each(MOVES)('never covers the crosshair: %s', (_name, events, ms) => {
+    for (let t = 0; t <= ms; t += 40) {
+      const p = poseAt(g, NOW + t, events);
+      if (p.hidden) continue;
+      pose(p);
+      for (const [name, w, h, up] of SCREENS) {
+        const near = edges(frameOf(w, h, h - up), rig.body, rig.action).filter(([x, y]) => x < w / 2 + 20 && y < h / 2 + 20);
+        expect(near, `${name}, ${t} ms in`).toEqual([]);
+      }
+    }
+  });
+
+  it.each(SCREENS)('is out of view when it is put away or scoped: %s', (_name, w, h, up) => {
+    pose(poseAt(g, NOW, []));
+    const parts: Mesh[] = [];
+    rig.holder.traverse((o) => o instanceof Mesh && o.parent !== rig.flash && !rig.casings.includes(o) && parts.push(o));
+    expect(parts.length).toBe(4); // body, action, hand and arm
+    expect(Math.min(...onScreen(frameOf(w, h, h - up), ...parts).map((p) => p[1]))).toBeGreaterThan(h);
+  });
+
+  it('moves the way the pose says', () => {
+    const f = frameOf(844, 390, 390);
+    const tip = (p: Partial<Pose>) => {
+      pose({ ...REST, ...p });
+      return pointOf(f, rig.body, [0, shape.bore, shape.muzzle]);
+    };
+    const [x, y] = tip({});
+    expect(tip({ right: 0.1 })[0]).toBeGreaterThan(x);
+    expect(tip({ lift: 0.1 })[1]).toBeLessThan(y);
+    expect(tip({ climb: 0.1 })[1]).toBeLessThan(y);
+    expect(tip({ swing: 0.1 })[0]).toBeLessThan(x);
+    // Falling behind a turn is worth a few pixels: enough to feel, too little to aim by.
+    const [bx, by] = tip({ right: SWAY.shift, swing: -SWAY.turn });
+    expect(Math.hypot(bx - x, by - y)).toBeGreaterThan(6);
+    expect(Math.hypot(bx - x, by - y)).toBeLessThan(844 * 0.04);
   });
 
   it('has its tracer start at the end of the barrel', () => {
@@ -109,47 +191,8 @@ describe('meshes', () => {
     for (const { holder } of rigs.values()) {
       let meshes = 0;
       holder.traverse((o) => (meshes += o instanceof Mesh ? 1 : 0));
-      expect(meshes).toBe(7); // body, action, hand, arm, casing, and the flash in two parts
+      expect(meshes).toBe(6 + MAX_CASINGS); // body, action, hand, arm, the flash in two parts, and the casings
       expect(holder).toBeInstanceOf(Group);
     }
-  });
-});
-
-const never: GunEvents = { shotAt: -Infinity, reloadAt: -Infinity, empty: false };
-
-describe.each(GUNS.map((g) => [g.id] as const))('how the %s moves', (id) => {
-  const g = gunById(id);
-
-  it('is still until something happens, and comes to rest again', () => {
-    expect(poseAt(g, 5000, never)).toEqual(REST);
-    for (const e of [{ ...never, shotAt: 5000 }, { ...never, reloadAt: 5000 }]) {
-      const p = poseAt(g, restsAt(g, e) + 1, e);
-      expect(p).toEqual(REST);
-    }
-  });
-
-  it('kicks back and climbs on a shot, with a flash and its action working', () => {
-    const e = { ...never, shotAt: 1000 };
-    const frames = Array.from({ length: 1200 }, (_, i) => poseAt(g, 1000 + i, e));
-    expect(Math.max(...frames.map((p) => p.back))).toBeCloseTo(FEEL[id].back, 2);
-    expect(Math.max(...frames.map((p) => p.climb))).toBeCloseTo((FEEL[id].climb * Math.PI) / 180, 2);
-    expect(Math.max(...frames.map((p) => p.action))).toBeCloseTo(1, 2);
-    expect(frames.filter((p) => p.flash).length).toBeLessThan(80);
-    expect(frames[0].flash).toBe(true);
-    expect(frames.some((p) => p.casing !== null)).toBe(g.sound.casing);
-    // Never jumps: the most it moves in a millisecond is a fraction of the kick.
-    for (let i = 1; i < frames.length; i++) expect(Math.abs(frames[i].back - frames[i - 1].back)).toBeLessThan(FEEL[id].back * 0.2);
-  });
-
-  it('dips for a reload and works the action before coming back', () => {
-    const at = (t: number) => poseAt(g, 1000 + t * g.reloadMs, { ...never, reloadAt: 1000 });
-    expect(at(0.4).lift).toBeLessThan(-0.5);
-    expect(at(0.74).action).toBe(1);
-    expect(at(0.9).action).toBe(0);
-    expect(at(0.9).lift).toBeGreaterThan(-0.25);
-  });
-
-  it('locks a slide back when it is empty', () => {
-    expect(poseAt(g, 5000, { ...never, empty: true }).action).toBe(g.sound.action === 'slide' ? 1 : 0);
   });
 });

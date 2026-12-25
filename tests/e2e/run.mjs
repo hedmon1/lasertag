@@ -13,7 +13,7 @@
 //   his head, and two pistol headshots take him out. They finish it with both phones sideways.
 //
 //   In a third game, every menu and the match screen are checked at six screen sizes, and in a
-//   fourth, Practice and the Range test, with both Fire buttons (screens.mjs).
+//   fourth, Practice and the Range test, with both Fire buttons and how the gun moves (screens.mjs).
 //
 // The games share nothing, so they run at the same time; each prints its own report. To run only
 // some of them: E2E=screens npm run test:e2e (or main, headshots, practice; commas for several).
@@ -26,7 +26,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { makeVideo } from './make-video.mjs';
-import { misfits, practiceMatch, screensMatch, scoreboardParts } from './screens.mjs';
+import { gunInView, misfits, practiceMatch, screensMatch, scoreboardParts } from './screens.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '../..');
@@ -364,6 +364,7 @@ async function mainMatch(A, B, { bob }) {
   await cam.waitFor({ timeout: 8000 });
   const src = await cam.getAttribute('src');
   check(src?.startsWith('data:image/jpeg;base64,') && src.length > 2000, `Bob sees the kill cam (${src?.length} chars)`);
+  check((await gunInView(B)) === 0 && (await gunInView(A)) > 5000, "Bob's gun is out of view while he is down; Ann's isn't");
   await B.screenshot({ path: join(out, 'bob-eliminated.png') });
   check(await annSawKill, "Ann's hit marker turns red for the kill");
   const annSounds = await A.evaluate(() => window.__ltSounds.slice());
@@ -390,6 +391,7 @@ async function mainMatch(A, B, { bob }) {
   await B.getByTestId('eliminated').waitFor({ state: 'detached', timeout: 12000 });
   await B.locator('.hp').filter({ hasText: '100' }).waitFor({ timeout: 5000 });
   check((await B.getByTestId('low-health').count()) === 0, 'Bob respawned at 100 HP, with the red edges gone');
+  await B.waitForFunction(() => window.__ltGun.ready, null, { timeout: 3000 }).then(() => check(true, 'and his gun comes back up'), () => check(false, 'and his gun comes back up'));
   await A.waitForTimeout(800);
   await fireBtn.dispatchEvent('pointerdown');
   await A.waitForTimeout(1000);
