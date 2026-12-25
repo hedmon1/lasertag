@@ -19,6 +19,13 @@ interface Props {
   reloading: boolean;
   /** Out of ammo: a slide stays locked back. */
   empty: boolean;
+  /** Filled in with everything that happens to the gun, for the replay. */
+  log?: GunLog;
+}
+
+/** What happened to the gun lately, oldest first. */
+export interface GunLog {
+  events: GunEvent[];
 }
 
 interface Tracer {
@@ -30,7 +37,7 @@ interface Tracer {
 }
 
 /** A shotgun throws a fan of pellets; everything else one round. */
-const SPREAD: Partial<Record<GunId, [number, number][]>> = { boomstick: [[0, 0], [-16, 10], [14, -12]] };
+export const SPREAD: Partial<Record<GunId, [number, number][]>> = { boomstick: [[0, 0], [-16, 10], [14, -12]] };
 
 /** Sharper than this costs battery and can't be seen. */
 const MAX_RATIO = 2;
@@ -44,7 +51,7 @@ const FULL = 900;
 /** Keeps the list of what happened to the gun, and draws it for as long as it's in view. */
 class Stage {
   readonly model: ViewModel;
-  events: GunEvent[] = [];
+  readonly log: GunLog;
   private canvas: HTMLCanvasElement;
   private box: HTMLElement;
   private raf = 0;
@@ -54,8 +61,9 @@ class Stage {
   private watch: ResizeObserver;
   private unwatchTurns: () => void = () => {};
 
-  constructor(model: ViewModel, canvas: HTMLCanvasElement, box: HTMLElement) {
+  constructor(model: ViewModel, canvas: HTMLCanvasElement, box: HTMLElement, log: GunLog) {
     this.model = model;
+    this.log = log;
     this.canvas = canvas;
     this.box = box;
     this.watch = new ResizeObserver(() => this.fit());
@@ -82,21 +90,22 @@ class Stage {
   /** A different gun, not in your hands yet. */
   take(id: GunId) {
     this.model.setGun(id);
-    this.events = [];
+    this.log.events = [];
   }
 
   /** Brings the gun up or puts it away, or looks through the scope or stops. */
   set(kind: 'hold' | 'scope', on: boolean) {
-    const was = this.events.findLast((e) => e.kind === kind) as { on: boolean } | undefined;
+    const was = this.log.events.findLast((e) => e.kind === kind) as { on: boolean } | undefined;
     if ((was?.on ?? false) !== on) this.add({ kind, at: performance.now(), on });
   }
 
   add(e: GunEvent) {
-    if (this.events.length >= FULL) this.events = forget(this.events, e.at - KEEP_MS);
-    this.events.push(e);
+    const { log } = this;
+    if (log.events.length >= FULL) log.events = forget(log.events, e.at - KEEP_MS);
+    log.events.push(e);
     const { id } = this.model;
     if (e.kind === 'turn' || !id) return;
-    this.restsAt = restsAt(gunById(id), this.events);
+    this.restsAt = restsAt(gunById(id), log.events);
     if (this.still) this.draw();
     else if (!this.raf) this.raf = requestAnimationFrame(this.frame);
   }
@@ -114,7 +123,7 @@ class Stage {
     const { id } = this.model;
     if (!id) return true;
     this.drawnAt = performance.now();
-    const pose = poseAt(gunById(id), this.drawnAt, this.events, this.still);
+    const pose = poseAt(gunById(id), this.drawnAt, this.log.events, this.still);
     this.model.draw(pose);
     return pose.hidden;
   };
@@ -122,7 +131,7 @@ class Stage {
   /** In your hands, with nothing left to play out. */
   get ready(): boolean {
     const { id } = this.model;
-    return !!id && performance.now() >= this.restsAt && !poseAt(gunById(id), performance.now(), this.events, this.still).hidden;
+    return !!id && performance.now() >= this.restsAt && !poseAt(gunById(id), performance.now(), this.log.events, this.still).hidden;
   }
 
   stop() {
@@ -134,12 +143,13 @@ class Stage {
   }
 }
 
-export function Gun({ gun: id, held, scoped, shots, reloading, empty }: Props) {
+export function Gun({ gun: id, held, scoped, shots, reloading, empty, log }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const [tracers, setTracers] = useState<Tracer[]>([]);
   const [kick, setKick] = useState(false);
+  const logged = useRef(log);
 
   // The 3D code loads during the countdown. If it can't run here, the game plays on without a gun.
   useEffect(() => {
@@ -148,7 +158,7 @@ export function Gun({ gun: id, held, scoped, shots, reloading, empty }: Props) {
     import('./viewmodel/viewmodel.ts')
       .then(({ ViewModel }) => {
         if (gone || !canvas.current || !box.current) return;
-        made = new Stage(new ViewModel(canvas.current), canvas.current, box.current);
+        made = new Stage(new ViewModel(canvas.current), canvas.current, box.current, logged.current ?? { events: [] });
         // Dev builds expose the gun for the E2E test.
         if (import.meta.env.DEV) (window as unknown as { __ltGun?: Stage }).__ltGun = made;
         setStage(made);

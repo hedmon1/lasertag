@@ -12,11 +12,14 @@
 //   A second match with fresh players: Ann's camera films Bob further back with the crosshair on
 //   his head, and two pistol headshots take him out. They finish it with both phones sideways.
 //
+//   In another, Ann wins on her first kill: the match lingers a second, the replay of it is made
+//   on her scoreboard, and the saved video is checked with ffprobe (clips.mjs).
+//
 //   In a third game, every menu and the match screen are checked at six screen sizes, and in a
 //   fourth, Practice and the Range test, with both Fire buttons and how the gun moves (screens.mjs).
 //
 // The games share nothing, so they run at the same time; each prints its own report. To run only
-// some of them: E2E=screens npm run test:e2e (or main, headshots, practice; commas for several).
+// some of them: E2E=screens npm run test:e2e (or main, headshots, clips, practice; commas for several).
 //
 // Run with `npm run test:e2e` (starts the Auth and Database emulators around this script).
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -26,6 +29,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { makeVideo } from './make-video.mjs';
+import { clipMatch } from './clips.mjs';
 import { gunInView, misfits, practiceMatch, screensMatch, scoreboardParts } from './screens.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -81,6 +85,9 @@ async function player(name, videoFile) {
       '--use-fake-device-for-media-stream',
       `--use-file-for-fake-video-capture=${videoFile}`,
       '--autoplay-policy=no-user-gesture-required',
+      // In headless Chrome on a Mac the hardware encoder takes about 4 s to start, and the pretend
+      // camera never recovers from the wait. The software one starts at once.
+      '--disable-accelerated-video-encode',
     ],
   });
   const context = await browser.newContext({ viewport: { width: 420, height: 860 }, permissions: ['camera'] });
@@ -118,27 +125,35 @@ async function scoreboardFits(page, who, parts) {
   check(bad.length === 0, bad.length ? `The scoreboard doesn't fit:\n         ${bad.join('\n         ')}` : `The scoreboard fits every screen (${who})`);
 }
 
-/** Ann creates a game, Bob joins, the respawn time is 5 s, and the countdown runs out. */
-async function startMatch(A, B) {
+/**
+ * Ann creates a game, Bob joins, the respawn time is 5 s, and the countdown runs out. `setup` gets
+ * the game's code before it starts.
+ */
+async function startMatch(A, B, { names: [ann, bob] = ['Ann', 'Bob'], setup } = {}) {
   await A.goto(`${APP}#/`);
-  await A.getByLabel('Your name').fill('Ann');
+  await A.getByLabel('Your name').fill(ann);
   await A.getByRole('button', { name: 'Create game' }).click();
   await A.waitForURL(/#\/g\/[A-Z]{4}$/, { timeout: 15000 });
   const code = A.url().split('/').pop();
   await quickRespawn(A);
   await B.goto(`${APP}#/`);
-  await B.getByLabel('Your name').fill('Bob');
+  await B.getByLabel('Your name').fill(bob);
   await B.getByLabel('Game code').fill(code);
   await B.getByRole('button', { name: 'Join', exact: true }).click();
   await B.waitForURL(new RegExp(`#/g/${code}$`), { timeout: 15000 });
-  await A.getByText('Bob').waitFor({ timeout: 10000 });
+  await A.getByText(bob).waitFor({ timeout: 10000 });
+  await setup?.(code);
+  await startMatch.again(A, B);
+  return code;
+}
+/** From the lobby to the end of the countdown. */
+startMatch.again = async (A, B) => {
   await A.waitForFunction(() => !document.querySelector('button.btn-primary:disabled'), null, { timeout: 10000 });
   await A.getByRole('button', { name: 'Start game' }).click();
   await A.getByText('Get in position').waitFor({ timeout: 10000 });
   await A.getByText('Get in position').waitFor({ state: 'detached', timeout: 12000 });
   await B.getByText('Get in position').waitFor({ state: 'detached', timeout: 12000 });
-  return code;
-}
+};
 
 /** Records how red the screen gets, every frame, from now on (read it with `reds`). */
 async function watchRed(page) {
@@ -206,6 +221,7 @@ async function main() {
       ['main', personVideo, emptyVideo, mainMatch],
       ['headshots', headVideo, emptyVideo, headshotMatch],
       ['screens', emptyVideo, emptyVideo, (A, B) => screensMatch(A, B, { app: APP, check, say })],
+      ['clips', personVideo, emptyVideo, (A, B) => clipMatch(A, B, { app: APP, check, say, startMatch })],
       ['practice', personVideo, emptyVideo, (A, B) => practiceMatch(A, B, { app: APP, check, say })],
     ];
     await Promise.all(games.filter(([name]) => !only || only.includes(name)).map((m) => match(...m)));
@@ -217,6 +233,8 @@ async function main() {
 }
 
 async function mainMatch(A, B, { bob }) {
+  // Ann's phone can't record video, so her scoreboard has the photo of her last kill instead.
+  await A.addInitScript(() => delete window.VideoEncoder);
   say('Lobby');
   await A.goto(`${APP}#/`);
   await A.getByLabel('Your name').fill('Ann');
@@ -505,7 +523,7 @@ async function mainMatch(A, B, { bob }) {
   const hl = await A.locator('dialog .highlights').innerText().catch(() => '');
   check(/Longest hit/i.test(hl) && /Ann · \d+\.\d m/.test(hl) && /Stinger/.test(hl), `The highlights name Ann's longest hit and her gun (${hl.replace(/\s+/g, ' ')})`);
   const annCam = await A.getByTestId('last-kill').getAttribute('src').catch(() => null);
-  check(annCam?.startsWith('data:image/jpeg;base64,') && (await B.getByTestId('last-kill').count()) === 0, "Ann's scoreboard shows her last kill; Bob, with no kills, gets none");
+  check(annCam?.startsWith('data:image/jpeg;base64,') && (await B.getByTestId('last-kill').count()) === 0, "Ann's phone can't record video, so her scoreboard shows the photo of her last kill; Bob, with no kills, gets none");
   await A.screenshot({ path: join(out, 'scoreboard-round2.png'), fullPage: true });
 }
 

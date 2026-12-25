@@ -698,6 +698,51 @@ table.score tr.me td { color: var(--lime); }
 .last img { height: clamp(110px, 100dvh - 392px, 300px); aspect-ratio: 1; object-fit: cover; border: 4px solid var(--ink); box-shadow: 6px 6px 0 var(--magenta); background: var(--panel); }
 @media (orientation: landscape) and (min-width: 560px) { .last img { height: clamp(110px, 100dvh - 140px, 380px); } }
 
+/* Your clip: a phone-shaped screen as tall as the space allows, with its buttons beside it. */
+.clip-card { display: flex; justify-content: center; align-items: center; gap: 18px; }
+.clip-screen {
+  position: relative;
+  flex: none;
+  height: clamp(150px, min(100dvh - 392px, (100vw - 200px) * 1.78), 420px);
+  aspect-ratio: 9 / 16;
+  padding: 0;
+  overflow: hidden;
+  background: var(--panel);
+  border: 4px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--magenta);
+}
+button.clip-screen { appearance: none; cursor: pointer; }
+.clip-screen video, .clip-screen img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.clip-screen img { opacity: 0.55; }
+.clip-play { position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center; width: 28px; height: 28px; color: var(--ink); background: var(--magenta); border: 3px solid var(--ink); }
+.clip-play svg { width: 13px; height: 13px; fill: currentColor; }
+.clip-bar { position: absolute; left: 10px; right: 10px; top: calc(50% - 8px); height: 16px; background: var(--panel); border: 3px solid var(--ink); }
+.clip-bar i { display: block; height: 100%; background: var(--magenta); }
+.clip-note { position: absolute; inset: auto 6px 10px; text-align: center; font-size: 18px; line-height: 1.1; color: var(--text); }
+.clip-side { flex: 0 1 230px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.clip-side h2, .clip-side h3 { margin: 0; font: 12px/1.4 var(--pixel); text-transform: uppercase; color: var(--yellow); }
+.clip-side p { margin: 0; line-height: 1.15; overflow-wrap: anywhere; }
+.clip-side small { display: block; margin-top: 3px; font-size: 19px; color: var(--muted); }
+.clip-side .btn { min-height: 44px; padding-block: 8px; font-size: 10px; white-space: nowrap; }
+@media (orientation: portrait) and (max-height: 600px) { .clip-card { gap: 16px; } .clip-side { gap: 8px; } .clip-side p { font-size: 18px; } }
+@media (orientation: landscape) and (min-width: 560px) { .clip-card .clip-screen { height: clamp(150px, 100dvh - 130px, 460px); } }
+/* The list: the one you picked, big and with sound, then its button and a row of the rest. Upright
+   that all goes under the video, sideways beside it. */
+.clip-view { display: grid; grid-template: 'screen screen' auto 'about share' auto 'row row' auto 'hint hint' auto / minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.clip-view > .clip-screen { grid-area: screen; justify-self: center; height: clamp(190px, 100dvh - 400px - var(--safe-top) - var(--safe-bottom), 560px); }
+.clip-view > .clip-side { grid-area: about; gap: 6px; }
+.clip-view > .btn { grid-area: share; min-height: 48px; margin-right: 6px; white-space: nowrap; }
+.clip-hint { grid-area: hint; margin: 0; }
+.clip-row { grid-area: row; min-width: 0; display: flex; gap: 10px; overflow-x: auto; padding: 3px 3px 6px; }
+.clip-row button { appearance: none; flex: none; width: 72px; padding: 0; overflow: hidden; background: var(--panel-2); color: var(--text); border: 3px solid var(--ink); cursor: pointer; }
+.clip-row button[aria-pressed='true'] { outline: 3px solid var(--magenta); }
+.clip-row img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.clip-row span { display: block; padding: 5px 4px 3px; font-size: 17px; line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (orientation: landscape) and (min-width: 560px) {
+  .clip-view { grid-template: 'screen about share' auto 'screen row row' auto 'screen hint hint' 1fr / auto minmax(0, 1fr) auto; align-items: start; column-gap: 20px; }
+  .clip-view > .clip-screen { height: clamp(170px, 100dvh - 150px - var(--safe-top) - var(--safe-bottom), 560px); }
+}
+
 /* The scoreboard's highlights: two tiles a row, the label above the value. */
 .highlights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .highlights > div { border: 3px solid var(--ink); background: rgba(0, 0, 0, 0.25); padding: 10px 10px 9px; min-width: 0; }

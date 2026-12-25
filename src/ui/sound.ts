@@ -37,6 +37,15 @@ let live: AudioContext | null = null;
 let liveSince = 0;
 let chain: Chain | null = null;
 
+/** What the player heard lately and when (performance.now()), for a replay's sound. */
+let heard: { at: number; name: SoundName }[] = [];
+const HEARD_MS = 8000;
+
+/** Every sound asked for since `from`. */
+export function heardSince(from: number): { at: number; name: SoundName }[] {
+  return heard.filter((h) => h.at >= from);
+}
+
 const soundLog: string[] = [];
 if (import.meta.env.DEV) (window as unknown as { __ltSounds: string[] }).__ltSounds = soundLog;
 
@@ -690,6 +699,9 @@ function perform(name: SoundName) {
 }
 
 function play(name: SoundName) {
+  const at = performance.now();
+  if (heard.length > 200) heard = heardSince(at - HEARD_MS);
+  heard.push({ at, name });
   if (!chain || !live) return;
   // Sounds asked for while audio is blocked would otherwise all play at once when it starts.
   // A context made a moment ago is still starting up, so those are kept.

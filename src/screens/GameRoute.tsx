@@ -23,6 +23,25 @@ export function gamePhase(g: GameView, now: number): Phase {
   return 'live';
 }
 
+/**
+ * The winning kill's replay needs the second after it, so the match stays on screen that much
+ * longer when a kill ends it. The game itself is over straight away.
+ */
+const LINGER_MS = 1000;
+
+function useLinger(phase: Phase | null, wonByKills: boolean): Phase | null {
+  const [left, setLeft] = useState(true);
+  const played = useRef(false);
+  if (phase === 'live') played.current = true;
+  const linger = phase === 'over' && wonByKills && played.current && !left;
+  useEffect(() => {
+    if (phase !== 'over') return setLeft(false);
+    const t = setTimeout(() => setLeft(true), LINGER_MS);
+    return () => clearTimeout(t);
+  }, [phase]);
+  return linger ? 'live' : phase;
+}
+
 export function GameRoute({ code }: { code: string }) {
   const g = useGame(code);
   useTicker(500);
@@ -34,6 +53,7 @@ export function GameRoute({ code }: { code: string }) {
 
   const phase = g.meta && g.isMember ? gamePhase(g, now) : null;
   const isHost = !!g.uid && g.meta?.host === g.uid;
+  const shown = useLinger(phase, !!g.meta && leaderKills(scoreboard(g.players, g.shots)) >= g.meta.rules.killLimit);
 
   // The host's phone closes the game when time or the kill limit runs out.
   const ending = useRef(false);
@@ -41,9 +61,10 @@ export function GameRoute({ code }: { code: string }) {
     if (phase !== 'over' || !isHost || g.meta?.state !== 'live' || ending.current) return;
     ending.current = true;
     endGame(code)
-      .then(() => clearKillcams(code))
       .catch(() => {})
       .finally(() => (ending.current = false));
+    // Straight after, not before: the photos can't be deleted while the game is on.
+    clearKillcams(code).catch(() => {});
   }, [phase, isHost, g.meta?.state, code]);
 
   if (g.error) return <Message title="Something went wrong" body={g.error} />;
@@ -53,8 +74,8 @@ export function GameRoute({ code }: { code: string }) {
     if (g.meta.state !== 'lobby') return <Message title="This game has started" body="Ask the host to start a new round, then join." />;
     return <JoinPanel code={code} g={g} />;
   }
-  if (phase === 'lobby') return <Lobby code={code} g={g} />;
-  if (phase === 'live') return <Live code={code} g={g} />;
+  if (shown === 'lobby') return <Lobby code={code} g={g} />;
+  if (shown === 'live') return <Live code={code} g={g} />;
   return <Scoreboard code={code} g={g} />;
 }
 

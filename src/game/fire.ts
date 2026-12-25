@@ -18,6 +18,9 @@ export interface FireOptions {
 export interface FireResult {
   outcome: ShotOutcome;
   fireTime: number;
+  /** The size of the camera's picture then, which the outcome's box is in. */
+  width: number;
+  height: number;
   /** JPEG data URL of the crosshair area at the moment of the press. */
   killcam: () => string | null;
 }
@@ -61,7 +64,7 @@ export async function fire(o: FireOptions): Promise<FireResult> {
   const killcam = grabKillcam(o.video);
   const { frames, width, height } = await framesAround(o.pipeline, o.video, fireTime);
   const outcome = resolveShot({ aim: { x: width / 2, y: height / 2 }, fireTime, frames, frameWidth: width, frameHeight: height, zoom: o.frameZoom, hitWidth: o.hitWidth, rangeM: o.rangeM });
-  return { outcome, fireTime, killcam };
+  return { outcome, fireTime, width, height, killcam };
 }
 
 /** A flashbang: did it catch anyone in view? */
@@ -77,5 +80,5 @@ export async function blast(o: Pick<FireOptions, 'pipeline' | 'video' | 'frameZo
   const killcam = grabKillcam(o.video);
   const { frames, width, height } = await framesAround(o.pipeline, o.video, fireTime);
   const outcome = resolveBlast({ throwTime: fireTime, frames, frameWidth: width, frameHeight: height, zoom: o.frameZoom, rangeM: GRENADE.far.m });
-  return { outcome, fireTime, killcam };
+  return { outcome, fireTime, width, height, killcam };
 }

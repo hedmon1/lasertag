@@ -2,17 +2,20 @@ import { useMemo, useState } from 'react';
 import { ChartColumn, LogOut, RotateCcw } from 'lucide-react';
 import type { GameView } from '../net/useGame.ts';
 import { playAgain } from '../net/game.ts';
-import { highlights, noHighlights, scoreboard, type Leader } from '../game/score.ts';
+import { finalKill, highlights, noHighlights, scoreboard, type Leader } from '../game/score.ts';
 import { gun as gunById } from '../game/guns.ts';
 import { lastKill, roundKey } from '../ui/lastKill.ts';
 import { go } from '../ui/router.ts';
 import { Sheet } from '../ui/Sheet.tsx';
+import { ClipCard } from '../ui/Clips.tsx';
 
 export function Scoreboard({ code, g }: { code: string; g: GameView }) {
   const meta = g.meta!;
   const rows = useMemo(() => scoreboard(g.players, g.shots), [g.players, g.shots]);
   const best = useMemo(() => highlights(g.players, g.shots), [g.players, g.shots]);
-  const myKill = lastKill(roundKey(code, meta.startAt));
+  const round = roundKey(code, meta.startAt);
+  const myKill = lastKill(round);
+  const won = useMemo(() => finalKill(rows, g.shots), [rows, g.shots]);
   const names = (uids: string[]) => uids.map((u) => g.players[u]?.name ?? 'Someone').join(' and ');
   const lead = (l: Leader, unit: string) => `${names(l.uids)}${l.uids.length > 1 ? ', ' : ' · '}${l.count} ${unit}${l.uids.length > 1 ? ' each' : ''}`;
   const isHost = meta.host === g.uid;
@@ -71,14 +74,19 @@ export function Scoreboard({ code, g }: { code: string; g: GameView }) {
       </div>
 
       <div className="col">
-        {myKill ? (
-          <figure className="last">
-            <figcaption>Your last kill</figcaption>
-            <img src={myKill} alt="Your last kill" data-testid="last-kill" />
-          </figure>
-        ) : (
-          awards
-        )}
+        <ClipCard
+          round={round}
+          finalId={won?.by === g.uid ? won!.id : null}
+          // A phone that can't record video still has the photo.
+          fallback={myKill ? (
+            <figure className="last">
+              <figcaption>Your last kill</figcaption>
+              <img src={myKill} alt="Your last kill" data-testid="last-kill" />
+            </figure>
+          ) : (
+            awards
+          )}
+        />
 
         {error && <div className="error">{error}</div>}
 

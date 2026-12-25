@@ -63,6 +63,13 @@ export function leaderKills(rows: ScoreRow[]): number {
   return rows.reduce((m, r) => Math.max(m, r.kills), 0);
 }
 
+/** The winner's last kill: the one that won it. Null for a tie, or when nobody got one. */
+export function finalKill(rows: ScoreRow[], shots: ShotRecord[]): ShotRecord | null {
+  const [top, next] = rows;
+  if (!top?.kills || (next && next.kills === top.kills && next.deaths === top.deaths)) return null;
+  return killFeed(shots, Infinity).find((s) => s.by === top.uid) ?? null;
+}
+
 /** Newest first, for the kill feed. */
 export function killFeed(shots: ShotRecord[], limit = 4): ShotRecord[] {
   return shots.filter((s) => s.kill).sort((a, b) => b.at - a.at).slice(0, limit);

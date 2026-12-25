@@ -3,9 +3,9 @@ import { peopleAI, type DetectorState } from '../detect/people.ts';
 import type { AimLock } from '../game/personHit.ts';
 
 // Pixel style: square ends, no anti-aliasing, and a black outline (the same path drawn wider
-// underneath) so the marks read against any camera background.
-const ARMS = 'M32 7v13M32 44v13M7 32h13M44 32h13';
-const CORNERS = 'M20 27v-7h7M37 20h7v7M44 37v7h-7M27 44h-7v-7';
+// underneath) so the marks read against any camera background. The replay draws them too.
+export const ARMS = 'M32 7v13M32 44v13M7 32h13M44 32h13';
+export const CORNERS = 'M20 27v-7h7M37 20h7v7M44 37v7h-7M27 44h-7v-7';
 
 /** Locked: corners close in on a body (lime), or on a head (yellow). */
 export function Crosshair({ lock }: { lock: AimLock }) {
@@ -21,8 +21,8 @@ export function Crosshair({ lock }: { lock: AimLock }) {
   );
 }
 
-const X = 'M9 9l8 8M35 9l-8 8M9 35l8-8M35 35l-8-8';
-const CROWN = 'M14 -6h4v6h-4zM20 -10h4v10h-4zM26 -6h4v6h-4z';
+export const X = 'M9 9l8 8M35 9l-8 8M9 35l8-8M35 35l-8-8';
+export const CROWN = 'M14 -6h4v6h-4zM20 -10h4v10h-4zM26 -6h4v6h-4z';
 
 /** White on a hit, yellow with a pixel crown on a headshot, red on the kill. */
 export function HitMarker({ kill, head = false }: { kill: boolean; head?: boolean }) {

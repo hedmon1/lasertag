@@ -163,8 +163,24 @@ export async function playAgain(code: string, players: Players, rules: GameRules
   await update(gameRef(code), changes);
 }
 
+/** When the kill photos are deleted, after a game ends (ms). */
+const PHOTOS_GO_MS = [1500, 5000];
+
+/**
+ * Host only, as a game ends: deletes the kill photos. The loser gets a moment to see the last one,
+ * and the second time is for one that was still on its way. If the host's phone closes or drops
+ * before that, the server deletes them.
+ */
 export async function clearKillcams(code: string) {
-  await set(gameRef(code, 'killcams'), null);
+  const photos = gameRef(code, 'killcams'), dropped = onDisconnect(photos);
+  dropped.remove().catch(() => {});
+  let past = 0;
+  for (const ms of PHOTOS_GO_MS) {
+    await new Promise((r) => setTimeout(r, ms - past));
+    past = ms;
+    await set(photos, null);
+  }
+  await dropped.cancel();
 }
 
 export interface HitRequest {

@@ -576,4 +576,19 @@ describe('kill cams', () => {
     await assertFails(db('bob').ref(`${G}/killcams`).remove());
     await assertSucceeds(db('ann').ref(`${G}/killcams`).remove());
   });
+
+  it('clears them by itself if the host drops, once the game has ended', async () => {
+    await db('ann').ref(`${G}/killcams/s1`).set({ by: 'ann', target: 'bob', jpg });
+    const host = db('ann');
+    await assertFails(host.ref(`${G}/killcams`).onDisconnect().remove());
+    await assertSucceeds(host.ref(`${G}/meta/state`).set('ended'));
+    await assertSucceeds(host.ref(`${G}/killcams`).onDisconnect().remove());
+    host.goOffline();
+    let left: unknown = 'not read';
+    for (let i = 0; i < 20 && left; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      await admin(async (d) => (left = (await d.ref(`${G}/killcams`).get()).val()));
+    }
+    expect(left).toBeNull();
+  });
 });

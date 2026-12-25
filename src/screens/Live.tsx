@@ -26,6 +26,8 @@ import { ThrownFlashbang, Whiteout, useFlashbang } from '../ui/flashbang.tsx';
 import { GrenadeWarning, ThrownGrenade, useGrenade } from '../ui/throwables.tsx';
 import { HurtScreen, useHurt } from '../ui/hurt.tsx';
 import { keepLastKill, roundKey } from '../ui/lastKill.ts';
+import { useReplay } from '../replay/replay.ts';
+import { clips } from '../replay/clips.ts';
 
 /** What a shot was fired with, for the messages: the gun's name, or Grenade. */
 function weaponName(s?: ShotRecord): string | null {
@@ -55,6 +57,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
 
   const { videoRef, rig, error: camError, retry } = useCameraRig();
   const scope = useScope(rig, myGun.scope);
+  const replay = useReplay(rig, scope.viewZoom);
   const detector = useDetectorState();
   useTicker(250);
   const now = serverNow();
@@ -77,6 +80,8 @@ export function Live({ code, g }: { code: string; g: GameView }) {
   const started = countdownMs <= 0;
 
   useEffect(() => keepAwake(), []);
+  // Making a clip from the last round can wait: the phone is needed here.
+  useEffect(() => clips.pause(), []);
 
   // Countdown beeps.
   const lastBeep = useRef(-1);
@@ -95,15 +100,41 @@ export function Live({ code, g }: { code: string; g: GameView }) {
     if (!rig) return;
     const id = setInterval(() => {
       const vw = rig.video.videoWidth, vh = rig.video.videoHeight, t = performance.now();
-      setLock(aimedAtPerson(rig.pipeline.frames, { x: vw / 2, y: vh / 2 }, t, { hitWidth: myGun.hitWidth, rangeM: myGun.rangeM, frameWidth: vw, frameHeight: vh, zoom: frameZoom }));
+      const aimed = aimedAtPerson(rig.pipeline.frames, { x: vw / 2, y: vh / 2 }, t, { hitWidth: myGun.hitWidth, rangeM: myGun.rangeM, frameWidth: vw, frameHeight: vh, zoom: frameZoom });
+      setLock(aimed);
+      replay.aim(aimed);
       setInView(personInView(rig.pipeline.frames, t, { rangeM: FLASH.rangeM, frameWidth: vw, frameHeight: vh, zoom: frameZoom }));
       setInBlastRange(personInView(rig.pipeline.frames, t, { rangeM: GRENADE.far.m, frameWidth: vw, frameHeight: vh, zoom: frameZoom }));
     }, 100);
     return () => clearInterval(id);
-  }, [rig, myGun, frameZoom]);
+  }, [rig, myGun, frameZoom, replay]);
 
   // ---------- firing ----------
   const sendHit = useMemo(() => hitSender(code, uid), [code, uid]);
+
+  /** A kill: the photo for the other player and the scoreboard, and what the clip needs. */
+  function killed(shotId: string, res: FireResult, via: 'gun' | 'grenade') {
+    const o = res.outcome;
+    if (o.kind !== 'hit' || !opponentId) return;
+    const round = roundKey(code, meta.startAt), photo = res.killcam();
+    if (photo) {
+      sendKillcam(code, shotId, uid, opponentId, photo).catch(() => {});
+      keepLastKill(round, photo);
+    }
+    replay.keep({
+      id: shotId,
+      round,
+      at: res.fireTime,
+      by: me?.name ?? 'You',
+      target: players.current[opponentId]?.name ?? 'Someone',
+      via,
+      gun: myGun.id,
+      head: o.head,
+      distanceM: o.distanceM,
+      area: replay.areaOf(o.box, res),
+      photo,
+    }).catch((e) => console.warn('The kill was not recorded', e));
+  }
 
   async function handleOutcome(res: FireResult) {
     const o = res.outcome;
@@ -117,6 +148,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
     // player who is down or just respawned.
     if (!target.life.alive || isProtected(target.life, rules, serverNow())) return;
     setMarker({ key: Date.now(), kill: false, head: o.head });
+    replay.hit(res.fireTime, o.head);
     sfx.impact();
     if (o.head) sfx.headshot();
     buzz(o.head ? [20, 20, 30] : 30);
@@ -124,11 +156,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
     if (r.ok && r.kill) {
       setMarker({ key: Date.now(), kill: true, head: o.head });
       sfx.kill();
-      const jpg = res.killcam();
-      if (jpg) {
-        sendKillcam(code, r.shotId, uid, opponentId, jpg).catch(() => {});
-        keepLastKill(roundKey(code, meta.startAt), jpg);
-      }
+      killed(r.shotId, res, 'gun');
     }
   }
 
@@ -184,14 +212,11 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         const r = await sendGrenadeHit(code, uid, { target: opponentId, distanceM: o.distanceM }, target.life, thrownAt, rules);
         if (!r.ok) return;
         setMarker({ key: Date.now(), kill: r.kill });
+        replay.hit(res.fireTime, false);
         sfx.impact();
         if (r.kill) {
           sfx.kill();
-          const jpg = res.killcam();
-          if (jpg) {
-            sendKillcam(code, r.shotId, uid, opponentId, jpg).catch(() => {});
-            keepLastKill(roundKey(code, meta.startAt), jpg);
-          }
+          killed(r.shotId, res, 'grenade');
         }
       }, GRENADE.fuseMs);
     },
@@ -333,7 +358,8 @@ export function Live({ code, g }: { code: string; g: GameView }) {
   useEffect(() => {
     setKillcam(null);
     if (!deathShot) return;
-    return watchKillcam(code, deathShot, setKillcam);
+    // It's deleted from the database as the game ends. What's on screen stays.
+    return watchKillcam(code, deathShot, (jpg) => jpg && setKillcam(jpg));
   }, [code, deathShot]);
 
   // ---------- derived HUD values ----------
@@ -399,7 +425,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         {flash.throws > 0 && <ThrownFlashbang key={flash.throws} />}
         {grenade.throws > 0 && <ThrownGrenade key={`g${grenade.throws}`} />}
         {warning !== null && <GrenadeWarning start={warning} />}
-        <Gun gun={myGun.id} held={started && !!me?.life.alive} scoped={scope.scoped} shots={weapon.shots} reloading={weapon.reloading} empty={weapon.ammo === 0} />
+        <Gun gun={myGun.id} held={started && !!me?.life.alive} scoped={scope.scoped} shots={weapon.shots} reloading={weapon.reloading} empty={weapon.ammo === 0} log={replay.gun} />
         <Controls
           gun={myGun}
           weapon={weapon}

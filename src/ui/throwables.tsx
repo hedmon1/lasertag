@@ -100,7 +100,7 @@ export function Thrown({ icon, kind, flightMs, fuseMs = flightMs }: { icon: Reac
  * A pixel frag grenade on a 10 x 12 grid, drawn at whole multiples: olive body in segments,
  * the fuse cap, the spoon down its side and the pin's ring (in the text colour).
  */
-const FRAG: [number, number, number, number, string][] = [
+export const FRAG: [number, number, number, number, string][] = [
   [1, 3, 8, 9, 'var(--ink)'], // outline
   [2, 4, 6, 7, '#6f8a35'], // body
   [2, 6, 6, 1, '#435a20'], // segments
