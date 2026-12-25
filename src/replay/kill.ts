@@ -4,6 +4,7 @@ import type { AimLock } from '../game/personHit.ts';
 import type { SoundName } from '../ui/sound.ts';
 import type { GunEvent } from '../ui/viewmodel/pose.ts';
 import type { Shown } from './ring.ts';
+import type { Portrait } from './portrait.ts';
 import { matchTimeAt, type Area, type Timeline } from './timeline.ts';
 
 /** Compressed video, and how to open it. */
@@ -15,7 +16,7 @@ export interface Footage {
 export interface KillFacts {
   /** The shot's id in the database. */
   id: string;
-  /** Which round it was in (lastKill.ts). */
+  /** Which round it was in (roundKey). */
   round: string;
   /** When the shot was fired, or the grenade went off (performance.now()). */
   at: number;
@@ -28,17 +29,25 @@ export interface KillFacts {
   distanceM: number | null;
   /** Where the target was in the clip's picture. */
   area: Area;
-  /** The kill cam photo, to show until the clip is made. */
+  /** The kill cam photo: shown until the clip is made, or in its place. */
   photo: string | null;
 }
 
 export interface Kill extends KillFacts {
-  footage: Footage;
+  /** Null on a phone that can't record. */
+  footage: Footage | null;
+  /** The close-up a sticker is cut from. */
+  portrait: Portrait | null;
   /** Everything that was drawn or heard over the camera, by time. */
   gunEvents: GunEvent[];
   hits: { at: number; head: boolean }[];
   aims: { at: number; lock: AimLock }[];
   sounds: { at: number; name: SoundName }[];
+}
+
+/** Tells rounds apart: the game's code and when it started. */
+export function roundKey(code: string, startAt: number | undefined): string {
+  return `${code}:${startAt ?? 0}`;
 }
 
 /** What it was done with and from how far: "Blip headshot, 14 m". */

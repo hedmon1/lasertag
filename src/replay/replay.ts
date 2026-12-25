@@ -9,14 +9,19 @@ import { heardSince } from '../ui/sound.ts';
 import { forget } from '../ui/viewmodel/pose.ts';
 import { clips } from './clips.ts';
 import type { Kill, KillFacts } from './kill.ts';
+import { CloseUp, findAgain } from './portrait.ts';
 import { Recorder } from './recorder.ts';
 import { CLIP, cropOf, inCrop } from './timeline.ts';
 
 const LOG_MS = 8000;
+/** A fast gun doesn't need a close-up of every hit: one this recent will do. */
+const CLOSE_UP_MS = 250;
 
 export class Replay {
   readonly gun: GunLog = { events: [] };
   recorder: Recorder | null = null;
+  readonly closeUp = new CloseUp();
+  private lookedAt = -Infinity;
   private zooms: { at: number; zoom: number }[] = [];
   private hits: Kill['hits'] = [];
   private aims: Kill['aims'] = [];
@@ -24,6 +29,16 @@ export class Replay {
   /** A shot fired at `at` hit someone. */
   hit(at: number, head: boolean) {
     this.hits = [...this.hits.filter((h) => at - h.at < LOG_MS), { at, head }];
+  }
+
+  /** Someone was hit: keeps a close-up of them, for a sticker if it turns out to be a kill. */
+  look(rig: CameraRig, { outcome: o, width, height }: FireResult) {
+    const { video, pipeline } = rig;
+    // Turned since the shot: the box is from a picture of another shape.
+    if (o.kind !== 'hit' || video.videoWidth !== width || video.videoHeight !== height) return;
+    if (performance.now() - this.lookedAt < CLOSE_UP_MS) return;
+    this.lookedAt = performance.now();
+    this.closeUp.take(video, findAgain(o.box, pipeline.latestBoxes()));
   }
 
   /** What the crosshair is on. */
@@ -48,17 +63,15 @@ export class Replay {
   }
 
   async keep(facts: KillFacts) {
-    const { recorder } = this;
-    if (!recorder) return;
     const from = facts.at - CLIP.before, to = facts.at + CLIP.after;
-    const footage = await recorder.footage(from, to);
-    if (!footage) return;
+    const [portrait, footage] = await Promise.all([this.closeUp.save(), this.recorder?.footage(from, to) ?? null]);
     const near = (x: { at: number }) => x.at >= from && x.at <= to;
     // What the crosshair was on as the clip starts was decided before it.
     const aimed = this.aims.findLast((a) => a.at < from);
     clips.add({
       ...facts,
       footage,
+      portrait,
       gunEvents: forget(this.gun.events.filter((e) => e.at <= to), from - 1000),
       hits: this.hits.filter(near),
       aims: [...(aimed ? [aimed] : []), ...this.aims.filter(near)],
@@ -80,7 +93,10 @@ export function useReplay(rig: CameraRig | null, viewZoom: number): Replay {
     replay.recorder = recorder;
     // Dev builds expose it for the E2E test.
     if (import.meta.env.DEV) (window as unknown as { __ltRecorder?: Recorder }).__ltRecorder = recorder;
-    return () => void recorder.stop();
+    return () => {
+      void recorder.stop();
+      replay.closeUp.drop();
+    };
   }, [rig, replay]);
   return replay;
 }

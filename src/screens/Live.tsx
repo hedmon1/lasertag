@@ -25,9 +25,9 @@ import { AimTag, Crosshair, HitMarker, useDetectorState, formatClock } from '../
 import { ThrownFlashbang, Whiteout, useFlashbang } from '../ui/flashbang.tsx';
 import { GrenadeWarning, ThrownGrenade, useGrenade } from '../ui/throwables.tsx';
 import { HurtScreen, useHurt } from '../ui/hurt.tsx';
-import { keepLastKill, roundKey } from '../ui/lastKill.ts';
 import { useReplay } from '../replay/replay.ts';
 import { clips } from '../replay/clips.ts';
+import { roundKey } from '../replay/kill.ts';
 
 /** What a shot was fired with, for the messages: the gun's name, or Grenade. */
 function weaponName(s?: ShotRecord): string | null {
@@ -112,18 +112,15 @@ export function Live({ code, g }: { code: string; g: GameView }) {
   // ---------- firing ----------
   const sendHit = useMemo(() => hitSender(code, uid), [code, uid]);
 
-  /** A kill: the photo for the other player and the scoreboard, and what the clip needs. */
+  /** A kill: the photo for the other player, and what the clip and the sticker need. */
   function killed(shotId: string, res: FireResult, via: 'gun' | 'grenade') {
     const o = res.outcome;
     if (o.kind !== 'hit' || !opponentId) return;
-    const round = roundKey(code, meta.startAt), photo = res.killcam();
-    if (photo) {
-      sendKillcam(code, shotId, uid, opponentId, photo).catch(() => {});
-      keepLastKill(round, photo);
-    }
+    const photo = res.killcam();
+    if (photo) sendKillcam(code, shotId, uid, opponentId, photo).catch(() => {});
     replay.keep({
       id: shotId,
-      round,
+      round: roundKey(code, meta.startAt),
       at: res.fireTime,
       by: me?.name ?? 'You',
       target: players.current[opponentId]?.name ?? 'Someone',
@@ -149,6 +146,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
     if (!target.life.alive || isProtected(target.life, rules, serverNow())) return;
     setMarker({ key: Date.now(), kill: false, head: o.head });
     replay.hit(res.fireTime, o.head);
+    if (rig) replay.look(rig, res);
     sfx.impact();
     if (o.head) sfx.headshot();
     buzz(o.head ? [20, 20, 30] : 30);
@@ -209,6 +207,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         const o = res.outcome;
         const target = opponentId ? players.current[opponentId] : undefined;
         if (!thrownAt || o.kind !== 'hit' || !opponentId || !target || !target.life.alive || isProtected(target.life, rules, serverNow())) return;
+        replay.look(rig, res);
         const r = await sendGrenadeHit(code, uid, { target: opponentId, distanceM: o.distanceM }, target.life, thrownAt, rules);
         if (!r.ok) return;
         setMarker({ key: Date.now(), kill: r.kill });

@@ -7,6 +7,7 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_PROJECT_ID?: string;
   readonly VITE_FIREBASE_APP_ID?: string;
   readonly VITE_PERSON_MODEL_URL?: string;
+  readonly VITE_CUTTER_MODEL_URL?: string;
   readonly VITE_MEDIAPIPE_WASM_URL?: string;
   readonly VITE_EMU_DB_PORT?: string;
   readonly VITE_EMU_AUTH_PORT?: string;

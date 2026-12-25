@@ -1,21 +1,31 @@
-// Your last ten kills and their clips, in memory until the page closes. A clip is made after the
-// match, one at a time, so it never slows the game down.
+// Your last ten kills with their clips and stickers, in memory until the page closes. A clip is
+// made after the match, one at a time, so it never slows the game down. A sticker is made when
+// you open it.
 import { useSyncExternalStore } from 'react';
 import type { Kill } from './kill.ts';
+
+/** Something to share, and an address to show it from. */
+export interface Made {
+  file: File;
+  url: string;
+}
 
 export interface Clip {
   kill: Kill;
   /** It won the match, so it says FINAL KILL. */
   final: boolean;
-  state: 'waiting' | 'making' | 'ready' | 'failed';
+  /** 'none': this phone didn't record it, so there's only the photo. */
+  state: 'none' | 'waiting' | 'making' | 'ready' | 'failed';
   /** 0 to 1 while it's being made. */
   progress: number;
-  /** The finished MP4, and an address to play it from. */
-  file: File | null;
-  url: string | null;
+  video: Made | null;
+  /** 'none' until it's opened. `progress` is the cut-out AI's download, the first time. */
+  sticker: { state: 'none' | 'making' | 'failed'; progress: number } | ({ state: 'ready' } & Made);
 }
 
 const KEEP = 10;
+
+const made = (file: File): Made => ({ file, url: URL.createObjectURL(file) });
 
 class Clips {
   /** Newest first. */
@@ -31,22 +41,25 @@ class Clips {
   };
 
   add(kill: Kill) {
-    const clip: Clip = { kill, final: false, state: 'waiting', progress: 0, file: null, url: null };
+    const clip: Clip = { kill, final: false, state: kill.footage ? 'waiting' : 'none', progress: 0, video: null, sticker: { state: 'none', progress: 0 } };
     const list = [clip, ...this.list].sort((a, b) => b.kill.at - a.kill.at);
-    for (const old of list.slice(KEEP)) if (old.url) URL.revokeObjectURL(old.url);
+    for (const old of list.slice(KEEP)) {
+      if (old.video) URL.revokeObjectURL(old.video.url);
+      if (old.sticker.state === 'ready') URL.revokeObjectURL(old.sticker.url);
+    }
     this.set(list.slice(0, KEEP));
   }
 
   /** Makes this clip, unless it's made or another one is on the way. */
   async make(id: string) {
-    const clip = this.list.find((c) => c.kill.id === id);
-    if (!clip || this.making || clip.state === 'ready') return;
+    const clip = this.list.find((c) => c.kill.id === id), footage = clip?.kill.footage;
+    if (!clip || !footage || this.making || clip.state === 'ready') return;
     const stop = (this.making = new AbortController());
     this.update(id, { state: 'making', progress: 0 });
     try {
       const { compose } = await import('./compose.ts');
-      const file = await compose(clip.kill, { final: clip.final, signal: stop.signal, onProgress: (progress) => this.update(id, { progress }) });
-      this.update(id, { state: 'ready', progress: 1, file, url: URL.createObjectURL(file) });
+      const file = await compose({ ...clip.kill, footage }, { final: clip.final, signal: stop.signal, onProgress: (progress) => this.update(id, { progress }) });
+      this.update(id, { state: 'ready', progress: 1, video: made(file) });
     } catch (e) {
       if (!stop.signal.aborted) console.warn('The clip could not be made', e);
       this.update(id, { state: stop.signal.aborted ? 'waiting' : 'failed', progress: 0 });
@@ -56,19 +69,35 @@ class Clips {
     }
   }
 
+  /** Makes this kill's sticker, unless it's made or on the way. */
+  async stick(id: string) {
+    const clip = this.list.find((c) => c.kill.id === id), portrait = clip?.kill.portrait;
+    if (!clip || !portrait || clip.sticker.state === 'making' || clip.sticker.state === 'ready') return;
+    this.update(id, { sticker: { state: 'making', progress: 0 } });
+    try {
+      const { makeSticker } = await import('./sticker.ts');
+      const { file } = await makeSticker(clip.kill, portrait, (progress) => this.update(id, { sticker: { state: 'making', progress } }));
+      this.update(id, { sticker: { state: 'ready', ...made(file) } });
+    } catch (e) {
+      console.warn('The sticker could not be made', e);
+      this.update(id, { sticker: { state: 'failed', progress: 0 } });
+    }
+  }
+
   /** Marks the kill that won the match. Only before its clip is made: the banner is part of it. */
   markFinal(id: string) {
     const clip = this.list.find((c) => c.kill.id === id);
-    if (clip && !clip.final && clip.state === 'waiting') this.update(id, { final: true });
+    if (clip && !clip.final && (clip.state === 'waiting' || clip.state === 'none')) this.update(id, { final: true });
   }
 
   get busy(): boolean {
     return !!this.making;
   }
 
-  /** A match is starting: whatever is being made can wait. */
+  /** A match is starting: whatever is being made can wait, and the cut-out AI can go. */
   pause() {
     this.making?.abort();
+    if (this.list.some((c) => c.sticker.state !== 'none')) import('../detect/cutter.ts').then((m) => m.closeCutter(), () => {});
   }
 
   private update(id: string, change: Partial<Clip>) {

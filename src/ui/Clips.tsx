@@ -1,47 +1,60 @@
-// Your clips on the scoreboard: the last kill (or the one that won) plays by itself, and the rest
-// open from a button. Nothing leaves the phone until you share it.
+// Your kills on the scoreboard: the last one (or the one that won) plays by itself, and the rest
+// open from a button. Each has a video, if this phone could record it, and a sticker. Nothing
+// leaves the phone until you share it.
 import { useEffect, useRef, useState } from 'react';
-import { Clapperboard, Download, Play, RotateCcw, Share } from 'lucide-react';
-import { clips, useClips, type Clip } from '../replay/clips.ts';
+import { Clapperboard, Download, Play, RotateCcw, Share, Sticker } from 'lucide-react';
+import { clips, useClips, type Clip, type Made } from '../replay/clips.ts';
 import { killLine } from '../replay/kill.ts';
 import { Sheet } from './Sheet.tsx';
 
-/** Phones have a share sheet, with Save Video in it. A laptop just downloads the file. */
+/** Phones have a share sheet, with Save Video and Save Image in it. A laptop just downloads the file. */
 const canShare = (file: File) => !!navigator.canShare?.({ files: [file] });
 
-function ShareButton({ clip, className = '' }: { clip: Clip; className?: string }) {
-  const { state, file, url, kill } = clip;
-  if (state === 'failed') return <button className={`btn ${className}`} onClick={() => clips.make(kill.id)}><RotateCcw />Try again</button>;
-  if (!file || !url) return <button className={`btn btn-cyan ${className}`} disabled><Share />{state === 'making' ? `${Math.round(clip.progress * 100)}%` : 'Waiting'}</button>;
-  if (canShare(file)) {
-    return (
-      <button
-        className={`btn btn-cyan ${className}`}
-        // Closing the share sheet counts as an error. It isn't one.
-        onClick={() => void navigator.share({ files: [file] }).catch(() => {})}
-      >
-        <Share />Share
-      </button>
-    );
-  }
-  return <a className={`btn btn-cyan ${className}`} href={url} download={file.name}><Download />Save</a>;
+function Give({ made: { file, url } }: { made: Made }) {
+  if (!canShare(file)) return <a className="btn btn-cyan" href={url} download={file.name}><Download />Save</a>;
+  return (
+    <button
+      className="btn btn-cyan"
+      // Closing the share sheet counts as an error. It isn't one.
+      onClick={() => void navigator.share({ files: [file] }).catch(() => {})}
+    >
+      <Share />Share
+    </button>
+  );
+}
+
+function ShareButton({ clip }: { clip: Clip }) {
+  if (clip.state === 'none') return null;
+  if (clip.state === 'failed') return <button className="btn" onClick={() => clips.make(clip.kill.id)}><RotateCcw />Try again</button>;
+  if (clip.video) return <Give made={clip.video} />;
+  return <button className="btn btn-cyan" disabled><Share />{clip.state === 'making' ? `${Math.round(clip.progress * 100)}%` : 'Waiting'}</button>;
+}
+
+function StickerButton({ clip, open }: { clip: Clip; open: (id: string) => void }) {
+  if (!clip.kill.portrait) return null;
+  return <button className="btn" onClick={() => open(clip.kill.id)}><Sticker />Sticker</button>;
+}
+
+function Bar({ done, label }: { done: number; label: string }) {
+  return <span className="clip-bar" role="progressbar" aria-label={label} aria-valuenow={Math.round(done * 100)}><i style={{ width: `${done * 100}%` }} /></span>;
 }
 
 /** The clip, or its photo and how far along it is. */
 function Picture({ clip, sound = false }: { clip: Clip; sound?: boolean }) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (clip.url) {
-    return <video key={clip.url} src={clip.url} poster={clip.kill.photo ?? undefined} data-testid="clip-video" playsInline loop={!sound} muted={!sound} autoPlay={sound || !still} controls={sound} />;
+  if (clip.video) {
+    const { url } = clip.video;
+    return <video key={url} src={url} poster={clip.kill.photo ?? undefined} data-testid="clip-video" playsInline loop={!sound} muted={!sound} autoPlay={sound || !still} controls={sound} />;
   }
+  if (clip.state === 'none') return clip.kill.photo && <img src={clip.kill.photo} alt="Your kill" data-testid="last-kill" />;
   return (
     <>
       {clip.kill.photo && <img src={clip.kill.photo} alt="" />}
-      {clip.state === 'failed'
-        ? <span className="clip-note">The clip didn't work</span>
-        : <span className="clip-bar" role="progressbar" aria-label="Making the clip" aria-valuenow={Math.round(clip.progress * 100)}><i style={{ width: `${clip.progress * 100}%` }} /></span>}
+      {clip.state === 'failed' ? <span className="clip-note">The clip didn't work</span> : <Bar done={clip.progress} label="Making the clip" />}
     </>
   );
 }
+const screenClass = (c: Clip) => `clip-screen${c.state === 'none' ? ' photo' : ''}`;
 
 const about = (c: Clip) => `${c.kill.target}. ${killLine(c.kill)}`;
 
@@ -50,12 +63,13 @@ function About({ clip }: { clip: Clip }) {
 }
 
 /**
- * The clip on the scoreboard's first screen. `finalId` is the kill that won the match, if it was
- * yours. Null when there's no clip from this round (`fallback` shows instead).
+ * Your kill on the scoreboard's first screen. `finalId` is the one that won the match, if it was
+ * yours. Without a kill this round, `fallback` shows instead.
  */
 export function ClipCard({ round, finalId, fallback }: { round: string; finalId: string | null; fallback: React.ReactNode }) {
   const all = useClips();
   const [open, setOpen] = useState<string | null>(null);
+  const [sticker, setSticker] = useState<string | null>(null);
   const mine = all.filter((c) => c.kill.round === round);
   const main = mine.find((c) => c.kill.id === finalId) ?? mine[0];
   const mainId = main?.kill.id;
@@ -70,40 +84,54 @@ export function ClipCard({ round, finalId, fallback }: { round: string; finalId:
   useEffect(() => () => clips.pause(), []);
 
   if (!main) return fallback;
+  const stuck = all.find((c) => c.kill.id === sticker);
   return (
     <section className="clip-card" data-testid="clip">
-      <button className="clip-screen" onClick={() => setOpen(mainId!)} aria-label="Play the clip with sound">
-        <Picture clip={main} />
-        {main.url && <span className="clip-play"><Play aria-hidden /></span>}
-      </button>
+      {main.state === 'none' ? (
+        <div className={screenClass(main)}><Picture clip={main} /></div>
+      ) : (
+        <button className={screenClass(main)} onClick={() => setOpen(mainId!)} aria-label="Play the clip with sound">
+          <Picture clip={main} />
+          {main.video && <span className="clip-play"><Play aria-hidden /></span>}
+        </button>
+      )}
       <div className="clip-side">
         <h2>{main.final ? 'Final kill' : 'Your last kill'}</h2>
         <About clip={main} />
         <ShareButton clip={main} />
-        {all.length > 1 && <button className="btn" onClick={() => setOpen(mainId!)}><Clapperboard />Clips ({all.length})</button>}
+        <StickerButton clip={main} open={setSticker} />
+        {all.length > 1 && <button className="btn" onClick={() => setOpen(mainId!)}><Clapperboard />Kills ({all.length})</button>}
       </div>
-      {open && <ClipSheet all={all} open={open} pick={setOpen} onClose={() => setOpen(null)} />}
+      {open && <KillsSheet all={all} open={open} pick={setOpen} sticker={setSticker} covered={!!stuck} onClose={() => setOpen(null)} />}
+      {stuck && <StickerSheet key={sticker} clip={stuck} onClose={() => setSticker(null)} />}
     </section>
   );
 }
 
-function ClipSheet({ all, open, pick, onClose }: { all: Clip[]; open: string; pick: (id: string) => void; onClose: () => void }) {
+function KillsSheet({ all, open, pick, sticker, covered, onClose }: { all: Clip[]; open: string; pick: (id: string) => void; sticker: (id: string) => void; covered: boolean; onClose: () => void }) {
   const clip = all.find((c) => c.kill.id === open) ?? all[0];
-  const row = useRef<HTMLDivElement>(null);
+  const view = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    row.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    view.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [open]);
+  // The sticker opens on top: the video shouldn't be heard from under it.
+  useEffect(() => {
+    if (covered) view.current?.querySelector('video')?.pause();
+  }, [covered]);
   return (
-    <Sheet title="Your clips" tone="magenta" icon={<Clapperboard />} onClose={onClose}>
-      <div className="clip-view">
-        <div className="clip-screen"><Picture clip={clip} sound /></div>
+    <Sheet title="Your kills" tone="magenta" icon={<Clapperboard />} onClose={onClose}>
+      <div className="clip-view" ref={view}>
+        <div className={screenClass(clip)}><Picture clip={clip} sound /></div>
         <div className="clip-side">
           <h3>{clip.final ? 'Final kill' : 'Kill'}</h3>
           <About clip={clip} />
         </div>
-        <ShareButton clip={clip} />
+        <div className="clip-actions">
+          <ShareButton clip={clip} />
+          <StickerButton clip={clip} open={sticker} />
+        </div>
         {all.length > 1 && (
-          <div className="clip-row" ref={row}>
+          <div className="clip-row">
             {all.map((c) => (
               <button key={c.kill.id} aria-pressed={c === clip} aria-label={about(c)} onClick={() => pick(c.kill.id)}>
                 {c.kill.photo && <img src={c.kill.photo} alt="" />}
@@ -113,6 +141,34 @@ function ClipSheet({ all, open, pick, onClose }: { all: Clip[]; open: string; pi
           </div>
         )}
         <p className="clip-hint small muted">Your last 10 kills stay here until you close the page. Share the ones you want to keep.</p>
+      </div>
+    </Sheet>
+  );
+}
+
+function StickerSheet({ clip, onClose }: { clip: Clip; onClose: () => void }) {
+  const { kill, sticker: s } = clip;
+  useEffect(() => void clips.stick(kill.id), [kill.id]);
+  return (
+    <Sheet title="Sticker" tone="yellow" icon={<Sticker />} onClose={onClose}>
+      <div className="sticker-view">
+        <div className="sticker-screen">
+          {s.state === 'ready' ? (
+            <img src={s.url} alt={`${about(clip)}. Sticker`} data-testid="sticker" />
+          ) : s.state === 'failed' ? (
+            <p>The sticker didn't work. Check your connection.</p>
+          ) : (
+            <>
+              <p>Cutting out {kill.target}</p>
+              <Bar done={s.progress} label="Getting the cut-out AI" />
+              <p className="small muted">The first one downloads 16 MB.</p>
+            </>
+          )}
+        </div>
+        <div className="clip-actions">
+          {s.state === 'ready' ? <Give made={s} /> : <button className="btn btn-cyan" disabled={s.state !== 'failed'} onClick={() => clips.stick(kill.id)}>{s.state === 'failed' ? <><RotateCcw />Try again</> : <><Share />Share</>}</button>}
+        </div>
+        <p className="clip-hint small muted">The checks are see-through, so it sits on top of any chat or photo.</p>
       </div>
     </Sheet>
   );

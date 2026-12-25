@@ -9,7 +9,7 @@ import { poseAt } from '../ui/viewmodel/pose.ts';
 import { ViewModel } from '../ui/viewmodel/viewmodel.ts';
 import { clipSound } from './clipSound.ts';
 import { Film } from './film.ts';
-import { LANDS_MS, killLine, type Kill } from './kill.ts';
+import { LANDS_MS, killLine, type Footage, type Kill } from './kill.ts';
 import { BLAST_MS, MARKER_MS, PX, TRACER_MS, drawBlast, drawCard, drawCrosshair, drawFinalBanner, drawGrenade, drawHitMarker, drawPicture, drawStamp, drawTracer, loadFonts, place, type Words } from './paint.ts';
 import { H264 } from './recorder.ts';
 import { CLIP, matchTimeAt, speedAt, timelineFor, zoomAt, type Timeline } from './timeline.ts';
@@ -49,7 +49,7 @@ const withLimit = <T>(work: Promise<T>, ms: number, what: string): Promise<T> =>
   return Promise.race([work, new Promise<never>((_, no) => (timer = window.setTimeout(() => no(new Error(`${what} is stuck`)), ms)))]).finally(() => clearTimeout(timer));
 };
 
-export async function compose(kill: Kill, o: ComposeOptions): Promise<File> {
+export async function compose(kill: Kill & { footage: Footage }, o: ComposeOptions): Promise<File> {
   const { chunks } = kill.footage;
   const tl = timelineFor(kill.at, chunks[0].at, chunks.at(-1)!.at);
   if (!tl) throw new Error('Too little was recorded');

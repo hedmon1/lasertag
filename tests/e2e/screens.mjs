@@ -146,7 +146,7 @@ export function scoreboardParts(page, { host, kill }) {
     Stats: page.getByRole('button', { name: 'Stats' }),
     Leave: page.getByRole('button', { name: 'Leave' }),
     ...(host && { 'Play again': page.getByRole('button', { name: 'Play again' }) }),
-    ...(kill && { 'the last kill photo*': page.getByTestId('last-kill') }),
+    ...(kill && { 'the last kill photo*': page.getByTestId('last-kill'), Sticker: page.getByRole('button', { name: 'Sticker' }) }),
   };
 }
 

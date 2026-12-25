@@ -31,7 +31,7 @@ export const MIN_SCORE = 0.35;
  * hosted site uses the jsDelivr CDN (same files, pinned to the installed version), which keeps
  * every player's download off the Firebase Hosting free-tier quota.
  */
-function wasmBase(): string {
+export function wasmBase(): string {
   if (import.meta.env.VITE_MEDIAPIPE_WASM_URL) return import.meta.env.VITE_MEDIAPIPE_WASM_URL;
   if (usingEmulators) return `${import.meta.env.BASE_URL}mediapipe/wasm`;
   return `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${__MEDIAPIPE_VERSION__}/wasm`;

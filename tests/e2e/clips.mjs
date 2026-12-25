@@ -1,7 +1,8 @@
-// The kill replay, for real: Ann wins on her first kill, the clip is made on her scoreboard, and
-// the saved file is opened with ffprobe and ffmpeg. Then a second round, won with a grenade.
+// The kill replay and the sticker, for real: Ann wins on her first kill, the clip is made on her
+// scoreboard, and the saved files are opened with ffprobe and ffmpeg. Then a second round, won
+// with a grenade.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { misfits } from './screens.mjs';
@@ -36,12 +37,36 @@ function share(file, s, [r, g, b], [top, bottom] = [0, 1]) {
   for (let i = y0 * w * 3; i < y1 * w * 3; i += 3) if (Math.abs(px[i] - r) < 45 && Math.abs(px[i + 1] - g) < 45 && Math.abs(px[i + 2] - b) < 45) n++;
   return n / (w * (y1 - y0));
 }
-const PERSON = [255, 0, 255], YELLOW = [255, 210, 62], RED = [255, 77, 77], LIME = [198, 255, 58], NIGHT = [11, 10, 31];
+const PERSON = [255, 0, 255], YELLOW = [255, 210, 62], RED = [255, 77, 77], LIME = [198, 255, 58], NIGHT = [11, 10, 31], WHITE = [255, 255, 255];
 
 /** The loudest and the average level of the sound, in dB. */
 function loudness(file) {
   const log = spawnSync('ffmpeg', ['-hide_banner', '-i', file, '-af', 'volumedetect', '-vn', '-f', 'null', '-']).stderr.toString();
   return { max: Number(/max_volume: (\S+)/.exec(log)?.[1]), mean: Number(/mean_volume: (\S+)/.exec(log)?.[1]) };
+}
+
+/** A PNG's pixels: how much of an area (0 to 1: left, top, right, bottom) is a colour, or see-through. */
+export function openPng(file) {
+  const stream = probe(file).video, [w, h] = [stream?.width ?? 0, stream?.height ?? 0];
+  const px = spawnSync('ffmpeg', ['-loglevel', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { maxBuffer: 1e7 }).stdout;
+  const part = (test, [x0, y0, x1, y1] = [0, 0, 1, 1]) => {
+    let n = 0, all = 0;
+    for (let y = Math.round(y0 * h); y < y1 * h; y++) for (let x = Math.round(x0 * w); x < x1 * w; x++, all++) if (test(px.subarray((y * w + x) * 4, (y * w + x) * 4 + 4))) n++;
+    return n / all;
+  };
+  const near = ([r, g, b]) => (p) => p[3] > 200 && Math.abs(p[0] - r) < 45 && Math.abs(p[1] - g) < 45 && Math.abs(p[2] - b) < 45;
+  return { w, h, codec: stream?.codec_name, of: (color, area) => part(near(color), area), clear: (area) => part((p) => p[3] === 0, area) };
+}
+
+/** The sticker on screen, saved to a file. */
+export async function saveSticker(page, file) {
+  await page.getByTestId('sticker').waitFor({ timeout: 15000 });
+  const b64 = await page.getByTestId('sticker').evaluate(async (img) => {
+    const bytes = new Uint8Array(await (await fetch(img.src)).arrayBuffer());
+    return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
+  });
+  writeFileSync(file, Buffer.from(b64, 'base64'));
+  return openPng(file);
 }
 
 const ready = (page) => page.getByTestId('clip-video').first().waitFor({ timeout: 45000 });
@@ -102,9 +127,9 @@ export async function clipMatch(A, B, { app, check, say, startMatch }) {
   const words = (await A.getByTestId('clip').innerText()).replace(/\s+/g, ' ');
   check(/Final kill/i.test(words) && /Bartholomew Wong Blip, \d+ m/.test(words), `It's titled as the final kill ("${words}")`);
   check((await B.getByTestId('clip').count()) === 0, 'The loser, with no kills, gets no clip');
-  const parts = (page) => ({ 'the clip': page.locator('.clip-card > .clip-screen'), Share: page.locator('.clip-card').getByRole('button', { name: 'Share' }), 'Play again': page.getByRole('button', { name: 'Play again' }), Stats: page.getByRole('button', { name: 'Stats' }) });
+  const parts = (page) => ({ 'the clip': page.locator('.clip-card > .clip-screen'), Share: page.locator('.clip-card').getByRole('button', { name: 'Share' }), Sticker: page.locator('.clip-card').getByRole('button', { name: 'Sticker' }), 'Play again': page.getByRole('button', { name: 'Play again' }), Stats: page.getByRole('button', { name: 'Stats' }) });
   const bad = await misfits(A, 'scoreboard-clip', parts(A));
-  check(bad.length === 0, bad.length ? `The scoreboard with a clip doesn't fit:\n         ${bad.join('\n         ')}` : 'The clip, Share, Stats and Play again fit every screen');
+  check(bad.length === 0, bad.length ? `The scoreboard with a clip doesn't fit:\n         ${bad.join('\n         ')}` : 'The clip, Share, Sticker, Stats and Play again fit every screen');
 
   say('The saved video');
   await A.locator('.clip-card').getByRole('button', { name: 'Share' }).click();
@@ -136,6 +161,24 @@ export async function clipMatch(A, B, { app, check, say, startMatch }) {
   check(share(file, card, NIGHT) > 0.5 && share(file, card, LIME, [0.35, 0.6]) > 0.1 && share(file, card, PERSON) === 0, "It ends on the game's name");
   check(share(file, frozen, PERSON, [0, 0.5]) > share(file, run, PERSON, [0, 0.5]), 'The camera has moved in on him by then');
 
+  say('The sticker');
+  await A.evaluate(() => { navigator.canShare = (d) => !!d?.files?.length; window.__shared = null; });
+  await A.locator('.clip-card').getByRole('button', { name: 'Sticker' }).click();
+  const png = await saveSticker(A, join(out, 'sticker.png'));
+  check(png.codec === 'png' && png.w === 512 && png.h === 512, `Sticker makes a ${png.w}x${png.h} ${png.codec?.toUpperCase()}`);
+  check(png.of(PERSON, [0.3, 0.1, 0.7, 0.6]) > 0.3 && png.clear([0, 0, 0.12, 0.5]) > 0.95 && png.clear([0.88, 0, 1, 0.5]) > 0.95, `Bob is cut out, with nothing around him (${Math.round(png.clear() * 100)}% of it is see-through)`);
+  check(png.of(RED, [0.1, 0.68, 0.9, 0.88]) > 0.3 && png.of(LIME, [0.1, 0.84, 0.9, 0.96]) > 0.03, 'ELIMINATED is stamped over his knees, with his name under it');
+  check(png.of(WHITE) > 0.04 && [[0, 0, 1, 0.004], [0, 0, 0.004, 1], [0.996, 0, 1, 1], [0, 0.996, 1, 1]].every((edge) => png.clear(edge) === 1), 'It has a white rim that never touches the edge');
+  await A.screenshot({ path: join(out, 'sticker-open.png') });
+  await A.locator('dialog').getByRole('button', { name: 'Share' }).click();
+  const given = await A.evaluate(() => { const f = window.__shared?.files?.[0]; return f && { type: f.type, name: f.name }; });
+  check(given?.type === 'image/png' && given.name === 'laser-tag-sticker.png', `Share hands the phone ${given?.name}`);
+  const stickerParts = (page) => ({ 'the sticker*': page.locator('.sticker-screen'), Share: page.locator('dialog').getByRole('button', { name: 'Share' }), Close: page.getByRole('button', { name: 'Close' }) });
+  const stuck = await misfits(A, 'sticker', stickerParts(A));
+  check(stuck.length === 0, stuck.length ? `The sticker doesn't fit:\n         ${stuck.join('\n         ')}` : 'The sticker and Share fit every screen');
+  await A.getByRole('button', { name: 'Close' }).click();
+  await A.evaluate(() => { navigator.canShare = undefined; });
+
   // More than 5 s after the end by now.
   check((await photosLeft(code)) === null, 'The photo of the kill is gone from the database');
 
@@ -153,18 +196,30 @@ export async function clipMatch(A, B, { app, check, say, startMatch }) {
   await A.getByTestId('scoreboard').waitFor({ timeout: 10000 });
   await ready(A);
   const second = (await A.getByTestId('clip').innerText()).replace(/\s+/g, ' ');
-  check(/Final kill/i.test(second) && /Grenade, \d+ m/.test(second) && /Clips \(2\)/i.test(second), `The grenade kill gets its own clip, and the first is still there ("${second}")`);
-  await A.getByRole('button', { name: /Clips/ }).click();
+  check(/Final kill/i.test(second) && /Grenade, \d+ m/.test(second) && /Kills \(2\)/i.test(second), `The grenade kill gets its own clip, and the first is still there ("${second}")`);
+  await A.getByRole('button', { name: /Kills/ }).click();
   await A.locator('.clip-row button').nth(1).click();
   const old = await playing(A, 'dialog video');
   check(!!old, 'The clip from the first round still plays');
-  const sheet = (page) => ({ 'the clip*': page.locator('dialog .clip-screen'), Save: page.locator('dialog').getByRole('link', { name: 'Save' }), Close: page.getByRole('button', { name: 'Close' }), 'the other clip': page.locator('.clip-row button').first() });
-  const tight = await misfits(A, 'clips', sheet(A));
-  check(tight.length === 0, tight.length ? `Your clips doesn't fit:\n         ${tight.join('\n         ')}` : 'Your clips fits every screen, with Save and the other clips');
+  const sheet = (page) => ({ 'the clip*': page.locator('dialog .clip-screen'), Save: page.locator('dialog').getByRole('link', { name: 'Save' }), Sticker: page.locator('dialog').getByRole('button', { name: 'Sticker' }), Close: page.getByRole('button', { name: 'Close' }), 'the other clip': page.locator('.clip-row button').first() });
+  const tight = await misfits(A, 'kills', sheet(A));
+  check(tight.length === 0, tight.length ? `Your kills doesn't fit:\n         ${tight.join('\n         ')}` : 'Your kills fits every screen, with Save, Sticker and the other kills');
   await A.locator('.clip-row button').first().click();
   const [again] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('dialog').getByRole('link', { name: 'Save' }).click()]);
   await again.saveAs(join(out, 'grenade-kill.mp4'));
   const nade = probe(join(out, 'grenade-kill.mp4'));
   check(nade.count === 2 && nade.seconds > 7 && nade.seconds < 9, `The grenade clip is ${nade.seconds.toFixed(1)} s with sound`);
+
+  // The AI makes a mess of this one.
+  await A.evaluate(() => { window.__ltBadCut = true; });
+  await A.locator('.clip-view').getByRole('button', { name: 'Sticker' }).click();
+  const framed = await saveSticker(A, join(out, 'sticker-framed.png'));
+  check(framed.of(PERSON, [0.3, 0.1, 0.7, 0.6]) > 0.3 && framed.of(WHITE) > 0.03 && framed.clear([0.15, 0.1, 0.85, 0.6]) === 0 && framed.clear([0, 0, 0.05, 0.5]) === 1, 'When the cut-out is poor, the sticker is a framed photo');
+  check(await A.locator('.clip-view video').evaluate((v) => v.paused), "The clip under it doesn't keep playing");
+  const [png2] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('.sticker-view').getByRole('link', { name: 'Save' }).click()]);
+  check(png2.suggestedFilename() === 'laser-tag-sticker.png', `Without a share sheet, Save downloads ${png2.suggestedFilename()}`);
+  await A.getByRole('button', { name: 'Close' }).last().click();
+  await A.locator('.sticker-view').waitFor({ state: 'detached', timeout: 3000 });
+  check(await A.locator('.clip-view').isVisible(), 'Closing it goes back to your kills');
   return code;
 }

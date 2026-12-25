@@ -79,7 +79,7 @@ If you turn the phone during a match, the AI starts fresh on the camera's new sh
 
 ## The scoreboard
 
-The first screen shows who won, the score and the replay of your last kill. **Stats** opens the full table and the highlights.
+The first screen shows who won, the score and the replay of your last kill, with a sticker of it. **Stats** opens the full table and the highlights.
 
 Kills, deaths, gun hits, accuracy (gun hits per trigger pull, so grenades don't count), headshots and grenade hits for each player. Under it, the match **highlights**: the longest hit (who, how far, which gun), the most headshots, the best streak (kills in a row without dying, two or more) and the most grenade kills. A tie names both players. Each one only shows if someone earned it.
 
@@ -92,11 +92,21 @@ Every kill becomes a video of about 8 seconds, upright (720x1280) and ready to p
 3. **A freeze frame** with an ELIMINATED stamp, both names, the gun and the distance. The words sit low, so their face stays in view.
 4. **One second** with the game's name and address.
 
-If you won, your last kill says **FINAL KILL**. The clip plays by itself on the scoreboard, without sound. Tap it to open it big with sound. **Share** opens the phone's share sheet, where Save Video is (a laptop gets a Save button). **Clips** lists your last 10 kills, from this round and the ones before. They're only on your phone, in memory, until you close the page: nothing is uploaded, and nothing leaves the phone until you share it.
+If you won, your last kill says **FINAL KILL**. The clip plays by itself on the scoreboard, without sound. Tap it to open it big with sound. **Share** opens the phone's share sheet, where Save Video is (a laptop gets a Save button). **Kills** lists your last 10, from this round and the ones before. They're only on your phone, in memory, until you close the page: nothing is uploaded, and nothing leaves the phone until you share it.
 
 **How it works:** during a match the phone keeps the last 4 seconds of camera in memory, compressed by its own video encoder (`src/replay/recorder.ts`), with a list of every shot, hit and turn beside it. Nothing else happens until the match is over, so making a clip never slows the game. Then `src/replay/compose.ts` plays that video along the clip's timeline, draws the gun again for every picture and adds the game's own sounds, slowed down with the picture. There's no music and no microphone. When a kill ends the match, the match stays on screen for one more second to film what happens next.
 
-**Finding people comes first.** If recording costs the AI more than a fifth of its checks for 3 seconds in a row, or the encoder gives nothing for 6 seconds, it drops to 540x960, then stops. If the camera itself stops for 8 seconds while recording, that phone goes without replays for a week. A phone that can't record shows the kill cam photo instead. The photo in the database is deleted a few seconds after the game ends, also if the host's phone drops out. The scoreboard uses the copy on your phone.
+**Finding people comes first.** If recording costs the AI more than a fifth of its checks for 3 seconds in a row, or the encoder gives nothing for 6 seconds, it drops to 540x960, then stops. If the camera itself stops for 8 seconds while recording, that phone goes without replays for a week. A phone that can't record shows the kill cam photo instead, and can still make a sticker. The photo in the database is deleted a few seconds after the game ends, also if the host's phone drops out. The scoreboard uses the copy on your phone.
+
+## Kill stickers
+
+**Sticker**, under Share on the scoreboard and in the list of kills, cuts your friend out of the photo: a white rim around them, an ELIMINATED stamp over their knees, their name and how you did it. It's a 512x512 PNG with nothing behind it, so it sits on top of any chat or photo. **Share** opens the share sheet, where Save Image is (a laptop gets a Save button).
+
+**How it works:** when you hit someone, the phone keeps a close-up of them from the camera at its sharpest (`src/replay/portrait.ts`), at most four a second. If it was a kill, the close-up is kept with it. When you open the sticker, the person finder looks once more, because someone running is already out of their box. Then a second AI model cuts them out, on the phone (`src/detect/cutter.ts`). Nothing is uploaded. Dark photos are brightened.
+
+**The first sticker downloads 16 MB.** There's also a 0.25 MB model, and it was tried first. On nine photos it lost an arm or a leg twice, took a cabinet along once and left ragged edges once. The big one kept everyone whole; its worst mistake was a small dark patch beside someone's hip. It only loads when someone opens a sticker, and its memory is freed when the next match starts.
+
+**If the cut-out is poor** (no head, half a body, or the AI was mostly guessing), you get a framed photo with the same stamp. `isClean` in `src/replay/cutout.ts` decides.
 
 ## The guns
 
@@ -211,7 +221,7 @@ Each player picks a gun in the Armory before the game (see The guns). **Scope** 
 
 ```bash
 npm run typecheck
-npm test            # 432 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, the generated rules file
+npm test            # 447 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, the generated rules file
 npm run test:rules  # 73 database rules tests on the emulator, with two separate signed-in players
 npm run rules       # regenerates database.rules.json after a change to a gun, the flashbang or the grenade
 npm run test:e2e    # pairs of Chrome browsers with fake cameras play full games on the emulators (about a minute)
@@ -224,15 +234,15 @@ The E2E test runs a dev build with `?testdetector=1`, which swaps the AI for a s
 
 It checks a full game. A third player is turned away, and Bob picks the shotgun in the Armory, which Ann then sees next to his name. Ann's crosshair locks on and Bob's doesn't, and Bob's shot at an empty room misses with nothing on screen, but both phones hear his shotgun. Bob's flashbang at the empty room catches nobody and starts recharging, while Ann hears it go off. Ann's Flash button lights up with Bob in view, and her flashbang turns Bob's screen white ("Flashed by Ann") with the bang beside him; the white fades and wears off, and he loses no health. Ann's gun recoils and fires a tracer, Bob's is out of view while he is down and comes back up when he respawns, and each phone plays the right sounds: its own shots, the other player's shots, the hits, the kill and the elimination. Ann's four pistol hits drop Bob's health step by step while Ann sees only hit markers (red on the kill), Bob's screen turns red and clears, he sees "Hit by Ann's Blip", his screen edges turn red at 25 HP, then he gets the kill cam, and he can't be hit while down. After that: respawn, spawn protection, a correct scoreboard, and Play again. In a second round Ann switches to the SMG and holds Fire: it fires automatically, and its eight hits go through the database and take Bob out, holding his screen red without strobing.
 
-Then grenades. Bob respawns and throws one at the empty room: Ann gets the warning and hears the fuse and the blast, loses no health, and Bob's grenade starts recharging. Ann's Grenade button lights up with Bob in range, and her grenade warns Bob first, then lands over a second later and takes 60 ("Grenade from Ann. 4 m"), with the right sounds on both phones. The scoreboard records the grenade apart from the 8 gun hits, names Ann's longest hit and gun in the highlights, and shows Ann the photo of her last kill, because her phone in this match can't record video (and Bob, with no kills, nothing).
+Then grenades. Bob respawns and throws one at the empty room: Ann gets the warning and hears the fuse and the blast, loses no health, and Bob's grenade starts recharging. Ann's Grenade button lights up with Bob in range, and her grenade warns Bob first, then lands over a second later and takes 60 ("Grenade from Ann. 4 m"), with the right sounds on both phones. The scoreboard records the grenade apart from the 8 gun hits, names Ann's longest hit and gun in the highlights, and shows Ann the photo of her last kill, because her phone in this match can't record video (and Bob, with no kills, nothing). She can still make a sticker of it.
 
 At the same time, a second match runs with two fresh players and the head feed: Ann's crosshair turns to HEAD, one pistol headshot takes Bob to 50 ("Headshot by Ann's Blip") with a crowned hit marker, the second, fired sideways with her left thumb, takes him out ("Blip headshot"), and the scoreboard and highlights count both headshots.
 
-Another match checks the kill replays. Ann wins on her first kill: Bob still sees the photo of it, the match stays on screen a second longer, and the clip is made and plays by itself. The saved file is opened with `ffprobe` and `ffmpeg`: H.264 Baseline and AAC, 720x1280, the right length, no missing pictures, sound that doesn't clip, and the right things on screen at the start, the freeze frame and the end. The kill's photo has to be gone from the database. Then she wins a second round with a grenade, and both clips are there.
+Another match checks the kill replays. Ann wins on her first kill: Bob still sees the photo of it, the match stays on screen a second longer, and the clip is made and plays by itself. The saved file is opened with `ffprobe` and `ffmpeg`: H.264 Baseline and AAC, 720x1280, the right length, no missing pictures, sound that doesn't clip, and the right things on screen at the start, the freeze frame and the end. The kill's photo has to be gone from the database. Then she wins a second round with a grenade, and both clips are there. It also makes a sticker and looks at the saved PNG: the size, the right person with nothing around them, the stamp, the name, and a white rim that never touches the edge. A second one, where the cut-out goes wrong on purpose, has to be a framed photo.
 
 A third game checks the menus. With the longest names allowed, every important button on Home, the join screen, the lobby, Settings, the Armory (all six guns) and the scoreboard must be fully visible without scrolling, uncovered, clear of the notch and at least 40 px in size. The match screen, Practice (all six guns) and the Range test are checked the same way, with every message showing: nothing may cover the crosshair, a button or the top bar. The gun is checked from the pixels it really paints: it has to be there, inside the bottom right quarter and off the crosshair. It does this at six sizes: a small and a normal iPhone upright and sideways with Safari's bars showing, one as a full-screen app, and a laptop. Screenshots go to `tests/e2e/out/screens`. In Practice it also holds both Fire buttons on the SMG and lets go of them one at a time, and checks how the gun moves: it drops out of view for the scope (and nothing is drawn), falls behind when the phone turns and catches up, and stays put with reduced motion. A stand-in for an iPhone's question about motion has to come on the Practice tap, before the camera's, and never again after a no. To run one game on its own: `E2E=screens npm run test:e2e` (or `main`, `headshots`, `clips`, `practice`).
 
-The real AI model was checked separately in Chrome. It loads, runs on the GPU at about 15 checks a second, and finds no one in an empty room. Whether it reliably finds real players can only be checked with real people (see below).
+The real AI model was checked separately in Chrome. It loads, runs on the GPU at about 15 checks a second, and finds no one in an empty room. Whether it reliably finds real players can only be checked with real people (see below). The browser tests use a stand-in for the cut-out AI too. The real one was checked separately on ten openly licensed photos, near, as small as someone 14 m away, and blurred in dim light.
 
 The rules and E2E tests need Java (`brew install openjdk`). If `npm run phones` is already using the emulator ports, run the tests with `VITE_EMU_DB_PORT` / `VITE_EMU_AUTH_PORT` and a config on other ports.
 
@@ -254,6 +264,7 @@ The rules and E2E tests need Java (`brew install openjdk`). If `npm run phones` 
 14. **The 3D gun:** play a full round with it upright and sideways. Check it looks big without hiding the other player at long range, that firing the SMG stays smooth, and that the phone doesn't get hotter than before. To move it, change `AT` in `src/ui/viewmodel/layout.ts`; for its size upright, `UPRIGHT_ZOOM`.
 15. **How the gun moves:** on an iPhone, tap Practice and allow motion. Check the motion question comes first, then the camera's, and that both work. Turn left, right, up and down, upright and sideways: the gun should lag behind the turn, never run ahead of it. Fire each gun, reload and hold Scope. For more or less sway, change `SWAY` in `src/ui/viewmodel/pose.ts`; for the kick, `FEEL`.
 16. **Kill replays:** play a full match and look at the clip on the scoreboard. Check it's smooth, the sound matches, and Share offers Save Video. Try it on an iPhone with iOS 26 or later and on an older one. If you get a photo instead of a video, that phone couldn't keep up. Also check the crosshair locks on as fast as before and the phone doesn't get hotter. To change the timing, edit `CLIP` in `src/replay/timeline.ts`.
+17. **Stickers:** make one of a kill up close, one from far away, one of a friend who was running and one in a dim room. Check the whole head and both arms are there, and that Share offers Save Image. If good ones come out framed, or bad ones cut out, change `isClean` in `src/replay/cutout.ts`.
 
 If moving shots miss too often, widen the lag window in `src/game/constants.ts`. If shots beside people count, lower `HIT_WIDTH` in `src/game/personHit.ts`. If headshots land on necks, lower `HEAD.top` there. If the grenade is too easy or too hard to escape, change `GRENADE.fuseMs` in `src/game/grenade.ts` (then `npm run rules`).
 
@@ -287,18 +298,21 @@ src/
   replay/recorder.ts        the last 4 seconds of camera, compressed in memory, and when to step down (unit tested)
   replay/ring.ts            those seconds, always starting where a video can be opened (pure, unit tested)
   replay/replay.ts          everything drawn or heard over the camera, and what's kept when a kill lands
-  replay/clips.ts           your last 10 kills, and making their clips one at a time
+  replay/clips.ts           your last 10 kills, and making their clips and stickers (unit tested)
   replay/timeline.ts        the clip's speed, zoom and cuts (pure, unit tested)
   replay/kill.ts            what a kill keeps, its caption and its sounds (pure, unit tested)
   replay/compose.ts         makes the MP4; film.ts opens the recording, paint.ts draws over it, clipSound.ts mixes the sound
-  ui/Clips.tsx              the clip on the scoreboard, Your clips, and Share or Save
+  replay/portrait.ts        the close-up of the last person you hit (unit tested)
+  replay/cutout.ts          the cut-out: the right person, whether it's good enough, and the white rim (pure, unit tested)
+  replay/sticker.ts         makes the PNG, cut out or framed
+  detect/cutter.ts          the cut-out AI: its download, and its stand-in for tests
+  ui/Clips.tsx              the clip on the scoreboard, Your kills, the sticker, and Share or Save
   ui/brand.ts               the game's name and address, for the end of every clip
   ui/throwables.tsx         what you throw: the shared recharge, button and throw; the grenade's icon and the warning
   ui/flashbang.tsx          the Flash button, the throw, and the white screen
   ui/hurt.tsx               the red screen and the low health edges
   ui/Sheet.tsx              what opens over a menu: Settings, Stats, Help
   ui/GunTile.tsx            your gun in one row that opens the Armory (home screen and lobby)
-  ui/lastKill.ts            your last kill cam photo, kept on the phone for the scoreboard
   ui/GunPreview.tsx         a gun side-on, for the Armory, home screen and lobby
   ui/Arcade.tsx             the home screen's cabinet art: the demo match and the control deck
   ui/theme.css              the arcade look: colours, pixel fonts, panels, HUD, CRT scanlines
@@ -318,7 +332,8 @@ The earlier version that identified players by printed codes is saved in `../las
 - iPhone browsers don't allow vibration or camera zoom.
 - On iPhones older than iOS 17, the silent switch mutes the game. Flip it off to hear the shots.
 - Kill replays need iOS 16.4 or later, or a recent Chrome. Otherwise you get the photo.
-- First visit downloads about 21 MB of AI (runtime and model), cached after that. The lobby starts loading it early.
+- First visit downloads about 21 MB of AI (runtime and model), cached after that. The lobby starts loading it early. Your first sticker downloads 16 MB more.
+- If someone stands right behind or beside your friend, part of them can end up in the sticker.
 - If the host leaves mid-game, the game still ends on time, but only the host can start another round.
 # lasertag
 # lasertag

@@ -11,9 +11,9 @@ const { width: W, height: H } = CLIP;
 /** One of the phone's pixels, in the clip's: the clip is a 390 px wide phone, drawn bigger. */
 export const PX = W / 390;
 
-const C = { bg: '#0b0a1f', ink: '#05040f', paper: '#f6f3ff', muted: '#c7c3ec', lime: '#c6ff3a', cyan: '#26e0ff', yellow: '#ffd23e', red: '#ff4d4d', orange: '#ff9a2e', shade: 'rgba(11, 10, 31, 0.86)' };
-const PIXEL = '"Press Start 2P", monospace';
-const TERM = 'VT323, monospace';
+export const C = { bg: '#0b0a1f', ink: '#05040f', paper: '#f6f3ff', muted: '#c7c3ec', lime: '#c6ff3a', cyan: '#26e0ff', yellow: '#ffd23e', red: '#ff4d4d', orange: '#ff9a2e', shade: 'rgba(11, 10, 31, 0.86)' };
+export const PIXEL = '"Press Start 2P", monospace';
+export const TERM = 'VT323, monospace';
 
 type Ctx = CanvasRenderingContext2D;
 type Point = [x: number, y: number];
@@ -145,7 +145,7 @@ export function drawBlast(ctx: Ctx, at: Point, ms: number) {
 }
 
 /** Text no wider than `max`, middle on `x`, its baseline on `y`. */
-function words(ctx: Ctx, text: string, font: string, size: number, x: number, y: number, max: number, color: string, shadow = 0) {
+export function words(ctx: Ctx, text: string, font: string, size: number, x: number, y: number, max: number, color: string, shadow = 0) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.font = `${size}px ${font}`;

@@ -29,7 +29,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { makeVideo } from './make-video.mjs';
-import { clipMatch } from './clips.mjs';
+import { clipMatch, saveSticker } from './clips.mjs';
 import { gunInView, misfits, practiceMatch, screensMatch, scoreboardParts } from './screens.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -467,8 +467,8 @@ async function mainMatch(A, B, { bob }) {
   await A.waitForTimeout(600);
   const s2 = (await A.evaluate(() => window.__ltSounds.slice())).slice(before);
   const b2 = (await B.evaluate(() => window.__ltSounds.slice())).slice(bobHeard);
-  check(count(s2, 'gunshot:stinger') >= 8 && count(s2, 'impact') === 8 && count(s2, 'kill') === 1, `Ann's SMG fires automatically: ${count(s2, 'gunshot:stinger')} rounds, 8 hits, 1 kill`);
-  check(count(b2, 'hurt') === 7 && count(b2, 'eliminated') === 1 && count(b2, 'distantShot:stinger') >= 8, `Bob takes 7 hits, then the eighth puts him out, and hears the SMG (${count(b2, 'distantShot:stinger')} shots)`);
+  check(count(s2, 'gunshot:stinger') >= 8 && count(s2, 'impact') === 8 && count(s2, 'kill') === 1, `Ann's SMG fires automatically: ${count(s2, 'gunshot:stinger')} rounds, ${count(s2, 'impact')} hits, ${count(s2, 'kill')} kill`);
+  check(count(b2, 'hurt') === 7 && count(b2, 'eliminated') === 1 && count(b2, 'distantShot:stinger') >= 8, `Bob takes 7 hits, then the eighth puts him out, and hears the SMG (${count(b2, 'hurt')} hits, ${count(b2, 'distantShot:stinger')} shots)`);
   const smgRed = await reds(B);
   check(smgRed.peak >= 0.5 && smgRed.perSecond <= 3, `Seven fast hits hold his screen red without strobing (${smgRed.perSecond} flashes in the busiest second)`);
   check((await A.locator('.ammo').innerText()).match(/^(\d+) \/ 30$/) !== null, `The SMG holds 30 rounds (${await A.locator('.ammo').innerText()})`);
@@ -525,6 +525,10 @@ async function mainMatch(A, B, { bob }) {
   const annCam = await A.getByTestId('last-kill').getAttribute('src').catch(() => null);
   check(annCam?.startsWith('data:image/jpeg;base64,') && (await B.getByTestId('last-kill').count()) === 0, "Ann's phone can't record video, so her scoreboard shows the photo of her last kill; Bob, with no kills, gets none");
   await A.screenshot({ path: join(out, 'scoreboard-round2.png'), fullPage: true });
+  await A.getByRole('button', { name: 'Close' }).click();
+  await A.getByRole('button', { name: 'Sticker' }).click();
+  const sticker = await saveSticker(A, join(out, 'sticker-no-video.png'));
+  check(sticker.of([255, 0, 255]) > 0.05 && sticker.clear() > 0.2, 'She can still make a sticker of it');
 }
 
 async function headshotMatch(A2, B2) {
