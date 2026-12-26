@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Check, Eye, LogOut, Pencil, Play, QrCode, Share2, SlidersHorizontal, Swords } from 'lucide-react';
 import type { GameView } from '../net/useGame.ts';
-import { SEATS, renamePlayer, setGun, setRules, startGame } from '../net/game.ts';
+import { SEATS, renamePlayer, setGun, setMode, setRules, startGame } from '../net/game.ts';
+import { DUEL } from '../game/duel.ts';
+import { isDuel, type GameMode } from '../game/rules.ts';
 import { peopleAI } from '../detect/people.ts';
 import { gameLink, go } from '../ui/router.ts';
 import { save } from '../ui/storage.ts';
@@ -15,12 +17,16 @@ import { gun as gunById } from '../game/guns.ts';
 const LENGTHS = [5, 10, 15, 20];
 const KILL_LIMITS = [5, 10, 15, 20];
 const RESPAWNS = [5, 8, 12];
+const ROUNDS = [1, 2, 3, 5];
+const MODES: [GameMode, string][] = [['match', 'Match'], ['duel', 'Quick Draw']];
 
 export function Lobby({ code, g }: { code: string; g: GameView }) {
   const uid = g.uid!;
   const meta = g.meta!;
   const me = g.players[uid];
   const isHost = meta.host === uid;
+  const duel = isDuel(meta.rules);
+  const change = isHost ? 'Change game' : 'Settings';
   const [error, setError] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(me?.name ?? '');
@@ -108,14 +114,14 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
 
       <div className="col">
         <GunTile gun={myGun} action="Change gun" href={`#/armory?back=g/${code}`} />
-        <button className="tile" aria-label="Settings" onClick={() => setSettings(true)}>
+        <button className="tile" aria-label={change} onClick={() => setSettings(true)}>
           <span className="tile-text">
-            <span className="tile-name">{meta.rules.durationMs / 60000} min match</span>
-            <span className="muted">{meta.rules.killLimit} kills to win, {meta.rules.respawnMs / 1000} s respawn</span>
+            <span className="tile-name">{duel ? 'Quick Draw' : `${meta.rules.durationMs / 60000} min match`}</span>
+            <span className="muted">{duel ? `First to ${meta.rules.killLimit}, one hit wins` : `${meta.rules.killLimit} kills to win, ${meta.rules.respawnMs / 1000} s respawn`}</span>
           </span>
-          <span className="tile-action">Settings</span>
+          <span className="tile-action">{change}</span>
         </button>
-        <p className="hint"><Eye aria-hidden />Play where only you two are in view.</p>
+        <p className="hint"><Eye aria-hidden />{duel ? 'Clear space, only you two in view.' : 'Play where only you two are in view.'}</p>
 
         {error && <div className="error">{error}</div>}
 
@@ -157,9 +163,31 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
 
       {settings && (
         <Sheet title="Settings" tone="yellow" icon={<SlidersHorizontal />} onClose={() => setSettings(false)}>
-          <Setting label="Game length" unit="min" values={LENGTHS} value={meta.rules.durationMs / 60000} disabled={!isHost} onPick={(v) => setRules(code, { durationMs: v * 60000 })} />
-          <Setting label="Kills to win" unit="" values={KILL_LIMITS} value={meta.rules.killLimit} disabled={!isHost} onPick={(v) => setRules(code, { killLimit: v })} />
-          <Setting label="Respawn time" unit="s" values={RESPAWNS} value={meta.rules.respawnMs / 1000} disabled={!isHost} onPick={(v) => setRules(code, { respawnMs: v * 1000 })} />
+          <div className="setting">
+            <span className="label">Game</span>
+            <div className="segmented" role="group" aria-label="Game">
+              {MODES.map(([mode, name]) => (
+                <button key={mode} type="button" aria-pressed={(mode === 'duel') === duel} disabled={!isHost && (mode === 'duel') !== duel} onClick={() => isHost && (mode === 'duel') !== duel && setMode(code, mode)}>{name}</button>
+              ))}
+            </div>
+          </div>
+          {duel ? (
+            <>
+              <Setting label="Rounds to win" unit="" values={ROUNDS} value={meta.rules.killLimit} disabled={!isHost} onPick={(v) => setRules(code, { killLimit: v })} />
+              <ol className="how">
+                <li>Stand back to back and both tap Ready.</li>
+                <li>Walk {DUEL.steps} steps as the phones count, then stop.</li>
+                <li>At the horn, turn and fire. One hit wins the round, with any gun.</li>
+                <li>Fire before the horn and you lose the round.</li>
+              </ol>
+            </>
+          ) : (
+            <>
+              <Setting label="Game length" unit="min" values={LENGTHS} value={meta.rules.durationMs / 60000} disabled={!isHost} onPick={(v) => setRules(code, { durationMs: v * 60000 })} />
+              <Setting label="Kills to win" unit="" values={KILL_LIMITS} value={meta.rules.killLimit} disabled={!isHost} onPick={(v) => setRules(code, { killLimit: v })} />
+              <Setting label="Respawn time" unit="s" values={RESPAWNS} value={meta.rules.respawnMs / 1000} disabled={!isHost} onPick={(v) => setRules(code, { respawnMs: v * 1000 })} />
+            </>
+          )}
           {!isHost && <p className="small muted">Only the host can change these.</p>}
         </Sheet>
       )}

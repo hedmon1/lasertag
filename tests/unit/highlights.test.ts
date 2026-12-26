@@ -40,7 +40,7 @@ describe('scoreboard counts heads and grenades', () => {
 describe('highlights', () => {
   it('has nothing to show with no shots', () => {
     const h = highlights(players, []);
-    expect(h).toEqual({ longest: null, heads: null, streak: null, grenadeKills: null });
+    expect(h).toEqual({ longest: null, fastest: null, heads: null, streak: null, grenadeKills: null });
     expect(noHighlights(h)).toBe(true);
   });
 

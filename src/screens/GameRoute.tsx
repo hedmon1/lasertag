@@ -3,7 +3,9 @@ import { House, LogIn, X } from 'lucide-react';
 import { useGame, useTicker, type GameView } from '../net/useGame.ts';
 import { clearKillcams, endGame, joinGame, keepPresence } from '../net/game.ts';
 import { serverNow } from '../net/firebase.ts';
-import { leaderKills, scoreboard } from '../game/score.ts';
+import { resultsOf } from '../game/duel.ts';
+import { isDuel } from '../game/rules.ts';
+import { leaderPoints, scoreboard } from '../game/score.ts';
 import { go } from '../ui/router.ts';
 import { load, save } from '../ui/storage.ts';
 import { savedGun } from '../ui/loadout.ts';
@@ -19,26 +21,32 @@ export function gamePhase(g: GameView, now: number): Phase {
   if (meta.state === 'lobby') return 'lobby';
   if (meta.state === 'ended') return 'over';
   if (meta.endAt && now >= meta.endAt) return 'over';
-  if (leaderKills(scoreboard(g.players, g.shots)) >= meta.rules.killLimit) return 'over';
-  return 'live';
+  return isWon(g) ? 'over' : 'live';
+}
+
+/** Someone has the kills, or the rounds, to win. */
+function isWon(g: GameView): boolean {
+  const { rules } = g.meta!;
+  return leaderPoints(scoreboard(g.players, g.shots, isDuel(rules) ? resultsOf(g.rounds, g.shots, g.players) : undefined)) >= rules.killLimit;
 }
 
 /**
  * The winning kill's replay needs the second after it, so the match stays on screen that much
- * longer when a kill ends it. The game itself is over straight away.
+ * longer when a kill ends it. A duel stays for its last round's result. The game itself is over
+ * straight away.
  */
-const LINGER_MS = 1000;
+const LINGER_MS = 1000, DUEL_LINGER_MS = 3500;
 
-function useLinger(phase: Phase | null, wonByKills: boolean): Phase | null {
+function useLinger(phase: Phase | null, won: boolean, ms: number): Phase | null {
   const [left, setLeft] = useState(true);
   const played = useRef(false);
   if (phase === 'live') played.current = true;
-  const linger = phase === 'over' && wonByKills && played.current && !left;
+  const linger = phase === 'over' && won && played.current && !left;
   useEffect(() => {
     if (phase !== 'over') return setLeft(false);
-    const t = setTimeout(() => setLeft(true), LINGER_MS);
+    const t = setTimeout(() => setLeft(true), ms);
     return () => clearTimeout(t);
-  }, [phase]);
+  }, [phase, ms]);
   return linger ? 'live' : phase;
 }
 
@@ -53,7 +61,7 @@ export function GameRoute({ code }: { code: string }) {
 
   const phase = g.meta && g.isMember ? gamePhase(g, now) : null;
   const isHost = !!g.uid && g.meta?.host === g.uid;
-  const shown = useLinger(phase, !!g.meta && leaderKills(scoreboard(g.players, g.shots)) >= g.meta.rules.killLimit);
+  const shown = useLinger(phase, !!g.meta && isWon(g), g.meta && isDuel(g.meta.rules) ? DUEL_LINGER_MS : LINGER_MS);
 
   // The host's phone closes the game when time or the kill limit runs out.
   const ending = useRef(false);

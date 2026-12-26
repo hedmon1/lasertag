@@ -2,11 +2,16 @@
 // exactly the same transitions server-side; tests/rules checks the two agree. Damage and the
 // time between hits belong to each player's gun (guns.ts).
 
+/** 'duel' is Quick Draw (duel.ts). Games from before it have no mode, and are matches. */
+export type GameMode = 'match' | 'duel';
+
 export interface GameRules {
+  mode?: GameMode;
   hp: number;
   respawnMs: number;
   protectMs: number;
   durationMs: number;
+  /** Kills to win, or rounds in a duel. */
   killLimit: number;
 }
 
@@ -17,6 +22,8 @@ export const DEFAULT_RULES: GameRules = {
   durationMs: 10 * 60 * 1000,
   killLimit: 10,
 };
+
+export const isDuel = (rules: GameRules) => rules.mode === 'duel';
 
 /** Host-adjustable ranges, mirrored in database.rules.json. */
 export const RULE_LIMITS = {

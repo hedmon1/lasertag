@@ -82,6 +82,8 @@ export function currentUser(): Promise<User> {
 
 // Server clock: every game time (start, end, death, respawn) is server time.
 let offset = 0;
+/** Measured by a phone about to duel, which needs it closer than Firebase gets it. */
+let measured: number | null = null;
 let offsetWatching = false;
 
 export function watchServerTime() {
@@ -92,6 +94,21 @@ export function watchServerTime() {
   });
 }
 
+/**
+ * Sets the server clock from round trips: `stamp` has the server write its time and gives it back.
+ * Firebase only reads the time once, as it connects, and is off by however long the page was busy
+ * then (a quarter of a second in tests). The quickest trip is the closest.
+ */
+export async function measureClock(stamp: () => Promise<number>, trips = 5) {
+  let quickest = Infinity;
+  for (let i = 0; i < trips; i++) {
+    const from = Date.now(), at = await stamp(), to = Date.now();
+    if (to - from >= quickest) continue;
+    quickest = to - from;
+    measured = at - (from + to) / 2;
+  }
+}
+
 export function serverNow(): number {
-  return Date.now() + offset;
+  return Date.now() + (measured ?? offset);
 }

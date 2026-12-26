@@ -1,4 +1,5 @@
 // What's kept of a kill, to make its clip from after the match.
+import { drawTime } from '../game/duel.ts';
 import { gun as gunById, type GunId } from '../game/guns.ts';
 import type { AimLock } from '../game/personHit.ts';
 import type { SoundName } from '../ui/sound.ts';
@@ -27,6 +28,8 @@ export interface KillFacts {
   gun: GunId;
   head: boolean;
   distanceM: number | null;
+  /** In a duel: how long after DRAW it was fired (ms). */
+  drawMs?: number;
   /** Where the target was in the clip's picture. */
   area: Area;
   /** Captions to choose from, the best one first (captions.ts). */
@@ -52,10 +55,15 @@ export function roundKey(code: string, startAt: number | undefined): string {
   return `${code}:${startAt ?? 0}`;
 }
 
-/** What it was done with and from how far: "Blip headshot, 14 m". */
-export function killLine(k: Pick<KillFacts, 'via' | 'gun' | 'head' | 'distanceM'>): string {
+/**
+ * What it was done with and from how far: "Blip headshot, 14 m". In a duel, how fast too, unless
+ * the caption beside it says so already.
+ */
+export function killLine(k: Pick<KillFacts, 'via' | 'gun' | 'head' | 'distanceM' | 'drawMs'>, caption = ''): string {
   const how = k.via === 'grenade' ? 'Grenade' : `${gunById(k.gun).name}${k.head ? ' headshot' : ''}`;
-  return k.distanceM ? `${how}, ${Math.max(1, Math.round(k.distanceM))} m` : how;
+  const far = k.distanceM ? `${Math.max(1, Math.round(k.distanceM))} m` : '';
+  const fast = k.drawMs === undefined || caption.includes(drawTime(k.drawMs)) ? '' : `${drawTime(k.drawMs)} after DRAW`;
+  return [how, far, fast].filter(Boolean).join(', ');
 }
 
 /** The news of a hit takes a moment to arrive in a match. In the clip the shot lands at once. */

@@ -174,6 +174,14 @@ export function plate(ctx: Ctx, x: number, y: number, w: number, h: number, colo
   ctx.fillRect(x - w / 2, y - h / 2, w, h);
 }
 
+export const CALL_MS = 900;
+/** DRAW in a duel, `ms` after the horn. */
+export function drawCall(ctx: Ctx, ms: number) {
+  if (ms < 0 || ms >= CALL_MS) return;
+  const k = 1.5 - 0.5 * Math.min(1, ms / 90);
+  words(ctx, 'DRAW', PIXEL, 104 * k, W / 2, 400, 640, C.lime, 9);
+}
+
 /** Over the kill that won the match, from the start of the clip (`s` seconds in). */
 export function drawFinalBanner(ctx: Ctx, s: number) {
   const inn = Math.min(1, s / 0.3);

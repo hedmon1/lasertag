@@ -55,6 +55,23 @@ The **Grenade** button sits beside Flash (or the G key). It lights up red when s
 
 Server rules: the throw stamps the time (the recharge, and the other phone's warning). A grenade hit is accepted only from 1 s to 4 s after your last throw, with the damage matching the distance (60 up to 5 m, 35 up to 12 m, refused beyond), on a live, alive, unprotected opponent. It marks that throw as used in the same write, so one grenade can hit only once, and it doesn't touch your gun's cooldown. `src/game/grenade.ts` has the numbers.
 
+## Quick Draw
+
+A shorter game for the same two players, picked by the host in the lobby (**Change game**):
+
+1. Stand back to back in a clear space and both tap **Ready**. The first tap doesn't start anything.
+2. Walk ten steps while both phones count them aloud, then stop. The screen says WAIT.
+3. After a random 1.5 to 6 seconds a horn sounds, the phone buzzes and DRAW appears. Turn and fire.
+4. One hit wins the round, with any gun. A miss costs you a second before you can fire again.
+
+**Firing before DRAW loses the round.** During the walk the trigger does nothing, so only the wait counts. First to 1, 2, 3 or 5 rounds wins. There are no grenades, flashbangs, scope, reloads or range limits, and every gun has the same hit width.
+
+After each round both phones show who won, how long after DRAW the shot was ("0.41 s after DRAW") and the score, and the loser sees the shot that got them. The time is also on the clip and the scoreboard. It's measured on the shooter's phone, from the moment its own horn sounded to the press.
+
+**The same moment on both phones:** the host's phone picks the time of DRAW, and each phone sounds its own horn when the server's clock gets there. Firebase reads that clock once, while the page is loading, and in tests that put the phones a quarter of a second apart. So before every round each phone times five round trips to the server and keeps the quickest (`measureClock` in `src/net/firebase.ts`). In the browser tests they're now within a few milliseconds.
+
+**If both hit,** the first hit to reach the server wins, like in a match. The server rules check that both were ready, that the walk and the wait have the right length, that no hit counts before DRAW, that a round ends once, and that a false start can only be reported by the person who made it. `src/game/duel.ts` has the numbers and the logic. A game with no mode, from before Quick Draw, is a match.
+
 ## The menus
 
 Every menu works upright and sideways, and its important buttons are on the first screen, so you never scroll to start a game. Upright is one column, sideways is two. Anything that doesn't fit opens from a button: **Help** on the home screen (how to play and the Range test), **Settings** in the lobby, **Stats** on the scoreboard.
@@ -218,7 +235,7 @@ The free plan allows 100 players connected at once and about 360 MB of site down
 ## How to play
 
 1. One player creates a game. The other joins with its 4-letter code (or the shared link). A third person is turned away.
-2. The host sets the game length, kill limit and respawn time, then starts.
+2. The host picks a match or Quick Draw, sets the game length, kill limit and respawn time (or the rounds to win), then starts.
 3. After a 5-second countdown, put the crosshair on the other player and fire. Enough hits for your gun (four with the pistol, or two headshots) eliminate them for a few seconds, then they come back with 2 s of protection. Throw a grenade to flush them out or a flashbang to white out their screen (see Frag grenades and The flashbang).
 4. First to the kill limit wins, or most kills when time runs out. The scoreboard shows the highlights. Play again keeps the same two players.
 
@@ -235,8 +252,8 @@ Each player picks a gun in the Armory before the game (see The guns). **Scope** 
 
 ```bash
 npm run typecheck
-npm test            # 458 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, captions that are true, names in challenge links, the generated rules file
-npm run test:rules  # 73 database rules tests on the emulator, with two separate signed-in players
+npm test            # 468 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, captions that are true, names in challenge links, a duel's rounds, times and score, the generated rules file
+npm run test:rules  # 90 database rules tests on the emulator, with two separate signed-in players
 npm run rules       # regenerates database.rules.json after a change to a gun, the flashbang or the grenade
 npm run test:e2e    # pairs of Chrome browsers with fake cameras play full games on the emulators (about a minute)
 npm run test:sounds # renders every sound and checks it (no emulators needed)
@@ -253,6 +270,8 @@ Then grenades. Bob respawns and throws one at the empty room: Ann gets the warni
 At the same time, a second match runs with two fresh players and the head feed: Ann's crosshair turns to HEAD, one pistol headshot takes Bob to 50 ("Headshot by Ann's Blip") with a crowned hit marker, the second, fired sideways with her left thumb, takes him out ("Blip headshot"), and the scoreboard and highlights count both headshots.
 
 Another match checks the kill replays. Ann wins on her first kill: Bob still sees the photo of it, the match stays on screen a second longer, and the clip is made and plays by itself. The saved file is opened with `ffprobe` and `ffmpeg`: H.264 Baseline and AAC, 720x1280, the right length, no missing pictures, sound that doesn't clip, and the right things on screen at the start, the freeze frame and the end. The kill's photo has to be gone from the database. Then she wins a second round with a grenade, and both clips are there. It also makes a sticker and looks at the saved PNG: the size, the right person with nothing around them, the stamp, the name, and a white rim that never touches the edge. A second one, where the cut-out goes wrong on purpose, has to be a framed photo. The captions have to match the match, and writing your own has to change the words on the clip and nothing above them, and make a new sticker. Challenge has to share the right link.
+
+In another they play a Quick Draw duel, first to 2. Nothing starts until both are ready, and both phones count ten steps. Ann fires before DRAW and loses round 1: both hear the buzzer and nobody hears the gun or the horn. Then both phones must have the server's time, sound the horn at the same moment, and agree on who won and how fast. Bob's miss doesn't end the round, and a second pull straight away does nothing. Ann wins the next two, the clip shows DRAW and her time, and Play again starts clean. Every one of its screens is checked at the six sizes too.
 
 A third game checks the menus. It opens a challenge link and plays from it, tries a broken one, and reads the lobby's QR code off the screen with Chrome's own scanner: it has to be the join link. With the longest names allowed, every important button on Home, the join screen, the lobby, Settings, the Armory (all six guns) and the scoreboard must be fully visible without scrolling, uncovered, clear of the notch and at least 40 px in size. The match screen, Practice (all six guns) and the Range test are checked the same way, with every message showing: nothing may cover the crosshair, a button or the top bar. The gun is checked from the pixels it really paints: it has to be there, inside the bottom right quarter and off the crosshair. It does this at six sizes: a small and a normal iPhone upright and sideways with Safari's bars showing, one as a full-screen app, and a laptop. Screenshots go to `tests/e2e/out/screens`. In Practice it also holds both Fire buttons on the SMG and lets go of them one at a time, and checks how the gun moves: it drops out of view for the scope (and nothing is drawn), falls behind when the phone turns and catches up, and stays put with reduced motion. A stand-in for an iPhone's question about motion has to come on the Practice tap, before the camera's, and never again after a no. To run one game on its own: `E2E=screens npm run test:e2e` (or `main`, `headshots`, `clips`, `practice`).
 
@@ -281,6 +300,7 @@ The rules and E2E tests need Java (`brew install openjdk`). If `npm run phones` 
 17. **Stickers:** make one of a kill up close, one from far away, one of a friend who was running and one in a dim room. Check the whole head and both arms are there, and that Share offers Save Image. If good ones come out framed, or bad ones cut out, change `isClean` in `src/replay/cutout.ts`.
 18. **Links:** scan the lobby's QR code with the other phone's camera, in a bright and a dark room. After a release, send a join link and a challenge link in the chats you use, and check the picture shows and the link still opens the right page.
 19. **Captions:** check the ones it offers were true, and that a long one of your own can be read on the clip.
+20. **Quick Draw:** play one outdoors in a clear space. Check that both horns sound together, that you can hear yours with your back turned, that DRAW feels fair on both phones, and that nobody loses a round by brushing Fire. To change the walk or the wait, edit `DUEL` in `src/game/duel.ts` (then `npm run rules`).
 
 If moving shots miss too often, widen the lag window in `src/game/constants.ts`. If shots beside people count, lower `HIT_WIDTH` in `src/game/personHit.ts`. If headshots land on necks, lower `HEAD.top` there. If the grenade is too easy or too hard to escape, change `GRENADE.fuseMs` in `src/game/grenade.ts` (then `npm run rules`).
 
@@ -297,6 +317,7 @@ src/
   game/hurt.ts              the red screen when you're shot: how strong, how long, and the limit on flashing (pure, unit tested)
   game/score.ts             the scoreboard and the match highlights (pure, unit tested)
   game/captions.ts          three captions from what really happened, and tidying your own (pure, unit tested)
+  game/duel.ts              Quick Draw: the walk, the wait, rounds and results (pure, unit tested; written into database.rules.json)
   game/guns.ts              the six guns: damage, firing, magazine, reload, range, sound (written into database.rules.json)
   game/rules.ts             health, headshot damage, respawn and protection (written into database.rules.json)
   net/game.ts               every database write the game makes, and the ordered hit sender
@@ -331,6 +352,7 @@ src/
   ui/useNewGame.ts          your name, and making a game with it (home screen and challenge)
   ui/throwables.tsx         what you throw: the shared recharge, button and throw; the grenade's icon and the warning
   ui/flashbang.tsx          the Flash button, the throw, and the white screen
+  ui/duel.tsx               a duel on screen: the count, the horn, false starts, the result and Ready
   ui/hurt.tsx               the red screen and the low health edges
   ui/Sheet.tsx              what opens over a menu: Settings, Stats, Help
   ui/GunTile.tsx            your gun in one row that opens the Armory (home screen and lobby)

@@ -41,6 +41,8 @@ export function Controls(p: {
   /** Someone is in range of a grenade, or in view of a flashbang. */
   grenadeArmed: boolean;
   flashArmed: boolean;
+  /** A duel has nothing but the trigger. */
+  duel?: boolean;
   /** Nothing can be fired or thrown: down, counting down, or no camera yet. */
   disabled: boolean;
 }) {
@@ -68,17 +70,17 @@ export function Controls(p: {
   const fire = { disabled, onPointerDown: pull, onPointerUp: letGo, onPointerCancel: letGo, onPointerLeave: letGo };
   return (
     <div className="hud-bottom">
-      <div className="throw-row">
+      {!p.duel && <div className="throw-row">
         <GrenadeButton t={p.grenade} disabled={disabled} armed={p.grenadeArmed} />
         <FlashButton f={p.flash} disabled={disabled} armed={p.flashArmed} />
-      </div>
-      <div className="tools">
+      </div>}
+      {!p.duel && <div className="tools">
         <ScopeButton scope={p.scope} />
         <button className="hud-btn" disabled={weapon.reloading || weapon.ammo === gun.magazine} onPointerDown={(e) => { e.preventDefault(); weapon.reload(); }}>
           <RotateCw />
           {weapon.reloading ? '…' : 'RELOAD'}
         </button>
-      </div>
+      </div>}
       <button className="fire left" data-testid="fire-left" aria-label="Fire, left thumb" {...fire}>
         <Crosshair />
         FIRE
@@ -86,7 +88,7 @@ export function Controls(p: {
       <button className="fire" data-testid="fire" {...fire}>
         <Crosshair />
         FIRE
-        <span className="ammo num">{weapon.reloading ? 'RELOADING' : `${weapon.ammo} / ${gun.magazine}`}</span>
+        {!p.duel && <span className="ammo num">{weapon.reloading ? 'RELOADING' : `${weapon.ammo} / ${gun.magazine}`}</span>}
       </button>
     </div>
   );

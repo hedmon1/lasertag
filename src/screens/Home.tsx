@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CircleQuestionMark, Crosshair, Eye, Footprints, LogIn, Plus, Ruler, Target, UserRound, Users } from 'lucide-react';
+import { CircleQuestionMark, Crosshair, Eye, Footprints, LogIn, Plus, Ruler, Target, Timer, UserRound, Users } from 'lucide-react';
 import { cleanName, isGameCode, joinGame, normalizeCode, readMeta } from '../net/game.ts';
 import { usingEmulators } from '../net/firebase.ts';
 import { go } from '../ui/router.ts';
@@ -111,6 +111,7 @@ export function Home() {
             <li><span className="step-icon"><Users /></span>One player creates a game. The other joins with its 4-letter code.</li>
             <li><span className="step-icon"><Footprints /></span>Spread out. Hold your phone like a blaster, with the camera facing away from you.</li>
             <li><span className="step-icon"><Crosshair /></span>Put the crosshair on the other player and press Fire. The AI checks that the crosshair is on a person. Enough hits and they are out for a few seconds: four with the pistol, two with the shotgun. Press Flash with them anywhere in view to white out their screen for a few seconds.</li>
+            <li><span className="step-icon"><Timer /></span>For a shorter game, the host can pick Quick Draw in the lobby: back to back, walk ten steps, turn at the horn. One hit wins the round.</li>
             <li><span className="step-icon"><Eye /></span>Play where only the two of you are in view: anyone under the crosshair counts as a hit.</li>
           </ol>
           <div className="row">

@@ -643,6 +643,18 @@ const synth = {
   go() {
     tone({ type: 'sine', from: 1320, ms: 300, gain: 0.16 });
   },
+  /** DRAW in a duel: an air horn, all where a phone speaker is loudest, that starts at once. */
+  horn() {
+    for (const [f, gain] of [[620, 0.42], [785, 0.36], [1240, 0.2]]) tone({ type: 'sawtooth', from: f * 0.97, to: f, ms: 750, gain, attackMs: 4 });
+    noise({ ms: 60, gain: 0.5, type: 'bandpass', from: 2200, q: 0.8, attackMs: 0.5 });
+  },
+  /** Fired before DRAW: a buzzer, twice. */
+  foul() {
+    for (const delay of [0, 230]) {
+      tone({ type: 'square', from: 196, ms: 190, gain: 0.3, delay });
+      tone({ type: 'sawtooth', from: 392, ms: 190, gain: 0.24, delay });
+    }
+  },
   /** Pulling the pin, the spoon flying off and the throw; the bang follows when it lands. */
   flashThrow() {
     pinAndThrow();
@@ -721,6 +733,8 @@ export const sfx = {
   respawn: () => play('respawn'),
   countdown: () => play('countdown'),
   go: () => play('go'),
+  horn: () => play('horn'),
+  foul: () => play('foul'),
   shot: (id: GunId) => play(`gunshot:${id}`),
   distantShot: (id: GunId) => play(`distantShot:${id}`),
   reload: (id: GunId) => play(`reload:${id}`),

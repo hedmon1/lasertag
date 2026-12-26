@@ -11,7 +11,7 @@ import { ViewModel } from '../ui/viewmodel/viewmodel.ts';
 import { clipSound } from './clipSound.ts';
 import { Film } from './film.ts';
 import { LANDS_MS, killLine, type Footage, type Kill } from './kill.ts';
-import { BLAST_MS, MARKER_MS, PX, TRACER_MS, drawBlast, drawCard, drawCrosshair, drawFinalBanner, drawGrenade, drawHitMarker, drawPicture, drawStamp, drawTracer, loadFonts, place, type Words } from './paint.ts';
+import { BLAST_MS, MARKER_MS, PX, TRACER_MS, drawBlast, drawCall, drawCard, drawCrosshair, drawFinalBanner, drawGrenade, drawHitMarker, drawPicture, drawStamp, drawTracer, loadFonts, place, type Words } from './paint.ts';
 import { H264 } from './recorder.ts';
 import { CLIP, matchTimeAt, speedAt, timelineFor, zoomAt, type Timeline } from './timeline.ts';
 
@@ -65,7 +65,8 @@ export async function compose(kill: Kill & { footage: Footage }, o: ComposeOptio
   canvas.height = H;
   const ctx = canvas.getContext('2d', { alpha: false })!;
   const g = gunById(kill.gun);
-  const words: Words = { by: kill.by, target: kill.target, caption: o.caption, how: killLine(kill) };
+  const horn = kill.sounds.find((s) => s.name === 'horn');
+  const words: Words = { by: kill.by, target: kill.target, caption: o.caption, how: killLine(kill, o.caption) };
 
   const picture = new CanvasSource(canvas, { codec: 'avc', fullCodecString: H264, bitrate: 6_000_000, keyFrameInterval: 1 });
   const track = new AudioBufferSource({ codec: 'aac', bitrate: 128_000 });
@@ -111,6 +112,7 @@ export async function compose(kill: Kill & { footage: Footage }, o: ComposeOptio
         }
         drawOver(ctx, kill, tl, t, now, muzzle);
         if (gun) ctx.drawImage(gunCanvas, 0, 0, W, H);
+        if (horn && t < tl.freezeAt) drawCall(ctx, now - horn.at);
         drawStamp(ctx, t - tl.freezeAt, words);
         if (o.final) drawFinalBanner(ctx, t);
       }

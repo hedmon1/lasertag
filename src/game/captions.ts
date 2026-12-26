@@ -1,5 +1,6 @@
 // Captions for clips and stickers, picked from what really happened. Each one is only offered when
 // it's true. Pure, so it's unit tested.
+import { drawTime } from './duel.ts';
 import { FLASH_TOTAL_MS } from './flash.ts';
 import type { ShotRecord } from './score.ts';
 
@@ -48,6 +49,19 @@ export function captionsFor(f: CaptionFacts): string[] {
   if (f.head) list.push([62, 'Should have ducked']);
   if (f.via === 'gun' && m !== null && m <= 2) list.push([60, 'Point blank']);
   if (f.first) list.push([58, 'First kill of the match']);
+  return list.sort((a, b) => b[0] - a[0]).slice(0, 3).map(([, text]) => text);
+}
+
+/** The same for a duel. `drawMs`: how long after DRAW you fired. `fired`: their shots in that round. */
+export function duelCaptions(f: Pick<CaptionFacts, 'head' | 'distanceM' | 'fired' | 'payback'>, drawMs: number): string[] {
+  const list: [worth: number, text: string][] = [[60, 'Too slow on the draw'], [2, 'Caught on camera'], [1, 'No hard feelings']];
+  const m = f.distanceM === null ? null : Math.max(1, Math.round(f.distanceM));
+  if (drawMs < 1500) list.push([90, `${drawTime(drawMs)} after DRAW`]);
+  if (f.fired === 0) list.push([80, 'Never got a shot off']);
+  else if (f.fired !== null) list.push([78, 'Took a shot and missed']);
+  if (m !== null && m >= 10) list.push([76, `Got you from ${m} m`]);
+  if (f.payback) list.push([66, 'Payback']);
+  if (f.head) list.push([62, 'Should have ducked']);
   return list.sort((a, b) => b[0] - a[0]).slice(0, 3).map(([, text]) => text);
 }
 

@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { ChartColumn, LogOut, RotateCcw } from 'lucide-react';
 import type { GameView } from '../net/useGame.ts';
 import { playAgain } from '../net/game.ts';
-import { finalKill, highlights, noHighlights, scoreboard, type Leader } from '../game/score.ts';
+import { drawTime, resultsOf } from '../game/duel.ts';
+import { isDuel } from '../game/rules.ts';
+import { finalKill, highlights, isTie, noHighlights, scoreboard, type Leader } from '../game/score.ts';
 import { gun as gunById } from '../game/guns.ts';
 import { roundKey } from '../replay/kill.ts';
 import { go } from '../ui/router.ts';
@@ -11,10 +13,11 @@ import { ClipCard } from '../ui/Clips.tsx';
 
 export function Scoreboard({ code, g }: { code: string; g: GameView }) {
   const meta = g.meta!;
-  const rows = useMemo(() => scoreboard(g.players, g.shots), [g.players, g.shots]);
+  const duel = useMemo(() => (isDuel(meta.rules) ? resultsOf(g.rounds, g.shots, g.players) : undefined), [meta.rules, g.rounds, g.shots, g.players]);
+  const rows = useMemo(() => scoreboard(g.players, g.shots, duel), [g.players, g.shots, duel]);
   const best = useMemo(() => highlights(g.players, g.shots), [g.players, g.shots]);
   const round = roundKey(code, meta.startAt);
-  const won = useMemo(() => finalKill(rows, g.shots), [rows, g.shots]);
+  const won = useMemo(() => finalKill(rows, g.shots, duel), [rows, g.shots, duel]);
   const names = (uids: string[]) => uids.map((u) => g.players[u]?.name ?? 'Someone').join(' and ');
   const lead = (l: Leader, unit: string) => `${names(l.uids)}${l.uids.length > 1 ? ', ' : ' · '}${l.count} ${unit}${l.uids.length > 1 ? ' each' : ''}`;
   const isHost = meta.host === g.uid;
@@ -22,10 +25,16 @@ export function Scoreboard({ code, g }: { code: string; g: GameView }) {
   const [error, setError] = useState<string | null>(null);
   const [stats, setStats] = useState(false);
   const top = rows[0];
-  const tie = rows.length > 1 && rows[1].kills === top?.kills && rows[1].deaths === top?.deaths;
+  const unit = duel ? ['round', 'rounds'] : ['kill', 'kills'];
 
   const awards = noHighlights(best) ? null : (
     <dl className="highlights">
+      {best.fastest && (
+        <div>
+          <dt>Fastest draw</dt>
+          <dd>{names([best.fastest.by])} · {drawTime(best.fastest.ms)}</dd>
+        </div>
+      )}
       {best.longest && (
         <div>
           <dt>Longest hit</dt>
@@ -38,7 +47,7 @@ export function Scoreboard({ code, g }: { code: string; g: GameView }) {
           <dd>{lead(best.heads, best.heads.count === 1 ? 'headshot' : 'headshots')}</dd>
         </div>
       )}
-      {best.streak && (
+      {best.streak && !duel && (
         <div>
           <dt>Best streak</dt>
           <dd>{lead(best.streak, 'kills in a row')}</dd>
@@ -60,13 +69,13 @@ export function Scoreboard({ code, g }: { code: string; g: GameView }) {
           <div className="brand">Game {code}</div>
           <button className="btn btn-quiet btn-small" onClick={() => go('')}><LogOut />Leave</button>
         </div>
-        <h1>{top && top.kills > 0 && !tie ? `${top.name} wins` : 'Results'}</h1>
+        <h1>{top && top.points > 0 && !isTie(rows) ? `${top.name} wins` : 'Results'}</h1>
         <div className="final" data-testid="final">
           {rows.map((r) => (
             <div key={r.uid} className={`final-side seat-${r.slot}`}>
               <span className="final-name">{r.name}</span>
-              <b className="num">{r.kills}</b>
-              <span className="final-unit">{r.kills === 1 ? 'kill' : 'kills'}</span>
+              <b className="num">{r.points}</b>
+              <span className="final-unit">{unit[r.points === 1 ? 0 : 1]}</span>
             </div>
           ))}
         </div>
@@ -108,16 +117,26 @@ export function Scoreboard({ code, g }: { code: string; g: GameView }) {
 
       {stats && (
         <Sheet title="Stats" tone="cyan" icon={<ChartColumn />} onClose={() => setStats(false)}>
-          <table className="score">
+          <table className={`score${duel ? ' duel' : ''}`}>
             <thead>
               <tr>
                 <th>Player</th>
-                <th title="Kills">K</th>
-                <th title="Deaths">D</th>
-                <th title="Hits">Hits</th>
-                <th title="Accuracy">Acc</th>
-                <th title="Headshots">Head</th>
-                <th title="Grenade hits">Nade</th>
+                {duel ? (
+                  <>
+                    <th>Won</th>
+                    <th title="Fired before DRAW">Early</th>
+                    <th title="Fastest draw">Best</th>
+                  </>
+                ) : (
+                  <>
+                    <th title="Kills">K</th>
+                    <th title="Deaths">D</th>
+                    <th title="Hits">Hits</th>
+                    <th title="Accuracy">Acc</th>
+                    <th title="Headshots">Head</th>
+                    <th title="Grenade hits">Nade</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -127,12 +146,22 @@ export function Scoreboard({ code, g }: { code: string; g: GameView }) {
                     <span className={`slot-badge mini on seat-${r.slot}`}>{r.slot + 1}P</span>
                     {r.name}
                   </td>
-                  <td>{r.kills}</td>
-                  <td>{r.deaths}</td>
-                  <td>{r.hits}</td>
-                  <td>{r.fired ? `${Math.round(r.accuracy * 100)}%` : '-'}</td>
-                  <td>{r.heads}</td>
-                  <td>{r.nades}</td>
+                  {duel ? (
+                    <>
+                      <td>{r.points}</td>
+                      <td>{r.fouls}</td>
+                      <td>{r.best === null ? '-' : drawTime(r.best)}</td>
+                    </>
+                  ) : (
+                    <>
+                      <td>{r.kills}</td>
+                      <td>{r.deaths}</td>
+                      <td>{r.hits}</td>
+                      <td>{r.fired ? `${Math.round(r.accuracy * 100)}%` : '-'}</td>
+                      <td>{r.heads}</td>
+                      <td>{r.nades}</td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>

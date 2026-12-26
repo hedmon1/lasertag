@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { onValue, ref } from 'firebase/database';
 import { currentUser, database, watchServerTime } from './firebase.ts';
+import { roundsOf, type DuelRound } from '../game/duel.ts';
 import type { FlashRecord, Meta, Players, ShotRecord } from './game.ts';
 
 export interface GameView {
@@ -11,6 +12,8 @@ export interface GameView {
   shots: ShotRecord[];
   /** Flashbangs that caught someone, oldest first. */
   flashes: FlashRecord[];
+  /** A duel's rounds, in order. */
+  rounds: DuelRound[];
   /** False until the players list loads with this device in it. */
   isMember: boolean;
   membershipKnown: boolean;
@@ -36,6 +39,7 @@ export function useGame(code: string): GameView {
   const [players, setPlayers] = useState<Players>({});
   const [shotsMap, setShotsMap] = useState<Record<string, Omit<ShotRecord, 'id'>>>({});
   const [flashMap, setFlashMap] = useState<Record<string, Omit<FlashRecord, 'id'>>>({});
+  const [duelMap, setDuelMap] = useState<unknown>(null);
   const [isMember, setIsMember] = useState(false);
   const [membershipKnown, setMembershipKnown] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,6 +88,11 @@ export function useGame(code: string): GameView {
     return onValue(ref(database(), `games/${code}/flashes`), (s) => setFlashMap(s.val() ?? {}), () => setFlashMap({}));
   }, [uid, code, isMember, tick]);
 
+  useEffect(() => {
+    if (!uid || !isMember) return;
+    return onValue(ref(database(), `games/${code}/duel`), (s) => setDuelMap(s.val()), () => setDuelMap(null));
+  }, [uid, code, isMember, tick]);
+
   const shots = useMemo(
     () => Object.entries(shotsMap).map(([id, s]) => ({ id, ...s })).sort((a, b) => a.at - b.at),
     [shotsMap],
@@ -94,8 +103,10 @@ export function useGame(code: string): GameView {
     [flashMap],
   );
 
+  const rounds = useMemo(() => roundsOf(duelMap), [duelMap]);
+
   return {
-    uid, meta, metaLoaded, players, shots, flashes, isMember, membershipKnown,
+    uid, meta, metaLoaded, players, shots, flashes, rounds, isMember, membershipKnown,
     error: authError ?? error,
     refresh: () => setTick((t) => t + 1),
   };

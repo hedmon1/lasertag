@@ -673,6 +673,9 @@ table.score th:first-child, table.score td:first-child { text-align: left; }
 table.score td { padding: 10px 6px 8px; border-bottom: 2px solid var(--line); text-align: right; }
 table.score tr:last-child td { border-bottom: 0; }
 table.score tr.me td { color: var(--lime); }
+/* A duel's has room for the name on one line, cut short if it has to be. */
+table.score.duel :is(th, td):first-child { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+table.score.duel :is(th, td) { white-space: nowrap; }
 
 /* The final score, side by side, winner first. */
 .final { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-right: 4px; }
@@ -1199,6 +1202,38 @@ button.hud-chip::before, a.hud-chip::before { content: ''; position: absolute; i
   .cover.down .kicker { align-self: start; grid-row: 4; }
   .cover.down .killcam { grid-area: 1 / 1 / 5 / 2; align-self: center; width: min(62dvh, 240px); }
 }
+/* A duel's covers: the count, and the result with Ready under it. The menu stays in reach. */
+.cover .duel-menu { position: absolute; top: calc(10px + var(--safe-top)); left: calc(12px + var(--safe-left)); }
+.duel-words { display: flex; flex-direction: column; align-items: center; gap: 16px; width: min(100%, 340px); }
+.duel-words .btn { align-self: stretch; }
+.duel-how { font-size: 26px; line-height: 1.1; }
+.duel-how b { font: 18px/1 var(--pixel); color: var(--lime); text-shadow: 3px 3px 0 var(--ink); }
+.duel-score { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-self: stretch; background: var(--shade); border: 4px solid var(--ink); }
+.duel-score > span { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; padding: 9px 10px 7px; }
+.duel-score > span + span { border-left: 4px solid var(--ink); }
+.duel-score i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duel-score b { font: 18px/1 var(--pixel); }
+.duel-score .mine { color: var(--lime); }
+.duel-score .theirs { color: var(--magenta); }
+.cover.duel .killcam { width: min(46vw, 24dvh, 240px); }
+/* You see your hit land before the words come up. */
+.cover.late { animation: late 900ms steps(1, end); }
+@keyframes late { from { visibility: hidden; } to { visibility: visible; } }
+/* Over the camera, clear of the crosshair. */
+.duel-call { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%); font: 30px/1 var(--pixel); text-transform: uppercase; color: var(--yellow); text-shadow: 4px 4px 0 var(--ink); padding-left: 4px; white-space: nowrap; pointer-events: none; }
+.duel-call.draw { font-size: 52px; color: var(--lime); animation: call 900ms steps(12) forwards; }
+@keyframes call { 0% { scale: 1.6; } 10%, 80% { scale: 1; opacity: 1; } 100% { scale: 1; opacity: 0; } }
+@media (orientation: landscape) and (max-height: 480px) {
+  .cover.duel.down { display: flex; text-align: center; }
+  .cover.duel.with-photo { flex-direction: row; gap: 28px; }
+  .cover.duel .killcam { width: min(52dvh, 220px); }
+  .cover.duel .big { font-size: 64px; }
+  .duel-words { gap: 11px; }
+  .duel-call { top: 25%; }
+  .duel-call.draw { font-size: 40px; }
+}
+.how { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; font-size: 20px; line-height: 1.15; }
+.how li::marker { color: var(--yellow); }
 .killcam-empty { display: grid; place-items: center; color: var(--muted); font-size: 20px; }
 .menu {
   position: absolute;

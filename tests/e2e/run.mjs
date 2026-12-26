@@ -15,11 +15,13 @@
 //   In another, Ann wins on her first kill: the match lingers a second, the replay of it is made
 //   on her scoreboard, and the saved video is checked with ffprobe (clips.mjs).
 //
+//   In another, they play a Quick Draw duel (duel.mjs).
+//
 //   In a third game, every menu and the match screen are checked at six screen sizes, and in a
 //   fourth, Practice and the Range test, with both Fire buttons and how the gun moves (screens.mjs).
 //
 // The games share nothing, so they run at the same time; each prints its own report. To run only
-// some of them: E2E=screens npm run test:e2e (or main, headshots, clips, practice; commas for several).
+// some of them: E2E=screens npm run test:e2e (or main, headshots, clips, duel, practice; commas for several).
 //
 // Run with `npm run test:e2e` (starts the Auth and Database emulators around this script).
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -30,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { makeVideo } from './make-video.mjs';
 import { clipMatch, saveSticker } from './clips.mjs';
+import { duelMatch } from './duel.mjs';
 import { gunInView, misfits, practiceMatch, screensMatch, scoreboardParts } from './screens.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -113,7 +116,7 @@ async function pickGun(page, name) {
 
 /** The host opens Settings, sets the respawn time to 5 s and closes it. */
 async function quickRespawn(page) {
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Change game' }).click();
   await page.getByRole('group', { name: 'Respawn time' }).getByRole('button', { name: '5 s' }).click();
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByText('5 s respawn').waitFor({ timeout: 5000 });
@@ -222,6 +225,7 @@ async function main() {
       ['headshots', headVideo, emptyVideo, headshotMatch],
       ['screens', emptyVideo, emptyVideo, (A, B) => screensMatch(A, B, { app: APP, check, say })],
       ['clips', personVideo, emptyVideo, (A, B) => clipMatch(A, B, { app: APP, check, say, startMatch })],
+      ['duel', personVideo, emptyVideo, (A, B) => duelMatch(A, B, { app: APP, check, say, out })],
       ['practice', personVideo, emptyVideo, (A, B) => practiceMatch(A, B, { app: APP, check, say })],
     ];
     await Promise.all(games.filter(([name]) => !only || only.includes(name)).map((m) => match(...m)));

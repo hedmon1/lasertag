@@ -12,9 +12,10 @@ import { FLASH, FLASH_TOTAL_MS } from '../game/flash.ts';
 import { GRENADE } from '../game/grenade.ts';
 import { canRespawn, isProtected, respawnAt, type Life } from '../game/rules.ts';
 import { HURT, isHeavy } from '../game/hurt.ts';
+import { resultsOf } from '../game/duel.ts';
 import { gun as gunById, gunDoc } from '../game/guns.ts';
 import { killFeed, scoreboard } from '../game/score.ts';
-import { captionsFor, factsOf } from '../game/captions.ts';
+import { captionsFor, duelCaptions, factsOf } from '../game/captions.ts';
 import { CameraView, useCameraRig, useScope } from '../ui/CameraView.tsx';
 import { buzz, loadGunSounds, sfx } from '../ui/sound.ts';
 import { Gun } from '../ui/Gun.tsx';
@@ -26,6 +27,7 @@ import { AimTag, Crosshair, HitMarker, useDetectorState, formatClock } from '../
 import { ThrownFlashbang, Whiteout, useFlashbang } from '../ui/flashbang.tsx';
 import { GrenadeWarning, ThrownGrenade, useGrenade } from '../ui/throwables.tsx';
 import { HurtScreen, useHurt } from '../ui/hurt.tsx';
+import { DuelCall, DuelCover, duelGun, useDuel } from '../ui/duel.tsx';
 import { useReplay } from '../replay/replay.ts';
 import { clips } from '../replay/clips.ts';
 import { roundKey } from '../replay/kill.ts';
@@ -50,7 +52,9 @@ export function Live({ code, g }: { code: string; g: GameView }) {
   );
 
   // Guns are locked while the game is live, so these only change between rounds.
-  const myGun = gunById(me?.gun?.id);
+  const duel = useDuel(code, g, opponentId);
+  const myGunId = gunById(me?.gun?.id).id;
+  const myGun = useMemo(() => (duel.on ? duelGun(gunById(myGunId)) : gunById(myGunId)), [duel.on, myGunId]);
   const oppGun = gunById(opponentId ? g.players[opponentId]?.gun?.id : undefined);
   useEffect(() => {
     loadGunSounds([myGun.id, oppGun.id]);
@@ -88,7 +92,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
   const lastBeep = useRef(-1);
   useEffect(() => {
     const s = Math.ceil(countdownMs / 1000);
-    if (s === lastBeep.current) return;
+    if (duel.on || s === lastBeep.current) return;
     lastBeep.current = s;
     if (s > 0 && s <= 3) sfx.countdown();
     if (s === 0) sfx.go();
@@ -113,8 +117,11 @@ export function Live({ code, g }: { code: string; g: GameView }) {
   // ---------- firing ----------
   const sendHit = useMemo(() => hitSender(code, uid), [code, uid]);
 
-  /** A kill: the photo for the other player, and what the clip and the sticker need. */
-  function killed(shotId: string, res: FireResult, via: 'gun' | 'grenade', them: PlayerDoc) {
+  /**
+   * A kill: the photo for the other player, and what the clip and the sticker need. `them` and
+   * `firedBefore` are from before the hit was sent: by now a duel is on to its next round.
+   */
+  function killed(shotId: string, res: FireResult, via: 'gun' | 'grenade', them: PlayerDoc, firedBefore: number | null, drawMs?: number) {
     const o = res.outcome;
     if (o.kind !== 'hit' || !opponentId) return;
     const facts = factsOf({
@@ -122,7 +129,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
       now: serverNow(), startAt: meta.startAt ?? 0, shots: shotsNow.current, flashes: flashes.current,
       hp: players.current[uid]?.life.hp ?? 100,
       // Their life from before it, and every shot they've fired by now.
-      them: { ...them, fired: players.current[opponentId]?.fired ?? them.fired }, firedBefore: oppLife.current?.fired ?? null,
+      them: { ...them, fired: players.current[opponentId]?.fired ?? them.fired }, firedBefore,
     });
     const photo = res.killcam();
     if (photo) sendKillcam(code, shotId, uid, opponentId, photo).catch(() => {});
@@ -136,13 +143,15 @@ export function Live({ code, g }: { code: string; g: GameView }) {
       gun: myGun.id,
       head: o.head,
       distanceM: o.distanceM,
-      captions: captionsFor(facts),
+      captions: drawMs === undefined ? captionsFor(facts) : duelCaptions(facts, drawMs),
+      ...(drawMs === undefined ? {} : { drawMs }),
       area: replay.areaOf(o.box, res),
       photo,
     }).catch((e) => console.warn('The kill was not recorded', e));
   }
 
-  async function handleOutcome(res: FireResult) {
+  /** `drawn`: the duel's round it was fired in, and when that was DRAW. */
+  async function handleOutcome(res: FireResult, drawn: ReturnType<typeof duel.drawn>) {
     const o = res.outcome;
     if (o.kind === 'miss') {
       sfx.ricochet();
@@ -159,31 +168,36 @@ export function Live({ code, g }: { code: string; g: GameView }) {
     sfx.impact();
     if (o.head) sfx.headshot();
     buzz(o.head ? [20, 20, 30] : 30);
-    const r = await sendHit({ target: opponentId, distanceM: o.distanceM, head: o.head }, target.life, rules, gunDoc(myGun.id));
+    const firedBefore = oppLife.current?.fired ?? null;
+    const drawMs = drawn ? Math.max(0, res.fireTime - drawn.at) : undefined;
+    const r = await sendHit({ target: opponentId, distanceM: o.distanceM, head: o.head, duel: drawn && { round: drawn.round, drawMs: drawMs! } }, target.life, rules, gunDoc(myGun.id));
     if (r.ok && r.kill) {
       setMarker({ key: Date.now(), kill: true, head: o.head });
       sfx.kill();
-      killed(r.shotId, res, 'gun', target);
+      killed(r.shotId, res, 'gun', target, firedBefore, drawMs);
     }
   }
 
-  const weapon = useWeapon(myGun, {
-    canFire: () => !!rig && started && !!me?.life.alive,
+  const trigger = useWeapon(myGun, {
+    canFire: () => !!rig && started && !!me?.life.alive && (!duel.on || !!duel.drawn()),
     onShot: () => {
       countTrigger(code, uid).catch(() => {});
       if (!rig) return;
+      const drawn = duel.on ? duel.drawn() : null;
       fire({ pipeline: rig.pipeline, video: rig.video, frameZoom: scope.frameZoom, hitWidth: myGun.hitWidth, rangeM: myGun.rangeM })
-        .then(handleOutcome)
+        .then((res) => handleOutcome(res, drawn))
         .catch(() => {});
     },
   });
+  // In a duel, pulling it before DRAW is a false start.
+  const weapon = duel.on ? { ...trigger, triggerDown: () => duel.pull() && trigger.triggerDown() } : trigger;
   useSpaceTrigger(weapon);
 
   // ---------- flashbang ----------
   const flash = useFlashbang({
     lastThrowAt: me?.lastFlashAt,
     now: serverNow,
-    canThrow: () => !!rig && started && !!me?.life.alive,
+    canThrow: () => !duel.on && !!rig && started && !!me?.life.alive,
     onThrow: () => {
       if (!rig) return;
       const thrownAt = performance.now();
@@ -205,7 +219,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
   const grenade = useGrenade({
     lastThrowAt: me?.lastGrenadeAt,
     now: serverNow,
-    canThrow: () => !!rig && started && !!me?.life.alive,
+    canThrow: () => !duel.on && !!rig && started && !!me?.life.alive,
     onThrow: () => {
       const stamp = throwGrenade(code, uid).catch(() => 0);
       setTimeout(async () => {
@@ -217,6 +231,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         const target = opponentId ? players.current[opponentId] : undefined;
         if (!thrownAt || o.kind !== 'hit' || !opponentId || !target || !target.life.alive || isProtected(target.life, rules, serverNow())) return;
         replay.look(rig, res);
+        const firedBefore = oppLife.current?.fired ?? null;
         const r = await sendGrenadeHit(code, uid, { target: opponentId, distanceM: o.distanceM }, target.life, thrownAt, rules);
         if (!r.ok) return;
         setMarker({ key: Date.now(), kill: r.kill });
@@ -224,21 +239,21 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         sfx.impact();
         if (r.kill) {
           sfx.kill();
-          killed(r.shotId, res, 'grenade', target);
+          killed(r.shotId, res, 'grenade', target, firedBefore);
         }
       }, GRENADE.fuseMs);
     },
   });
 
-  // How often they had fired when this life of theirs began, for the captions. Null if this phone
-  // only just came back to the match and doesn't know.
+  // How often they had fired when this life of theirs began (or this round of a duel), for the
+  // captions. Null if this phone only just came back to the match and doesn't know.
   const opp = opponentId ? g.players[opponentId] : undefined;
-  const oppLife = useRef<{ spawnAt: number; fired: number | null } | null>(null);
+  const oppLife = useRef<{ since: number; fired: number | null } | null>(null);
   useEffect(() => {
-    if (!opp || oppLife.current?.spawnAt === opp.life.spawnAt) return;
-    const { spawnAt } = opp.life;
-    oppLife.current = { spawnAt, fired: spawnAt === 0 ? 0 : oppLife.current ? opp.fired : null };
-  }, [opp]);
+    const since = duel.on ? duel.round.n : opp?.life.spawnAt;
+    if (!opp || since === undefined || oppLife.current?.since === since) return;
+    oppLife.current = { since, fired: since === (duel.on ? 1 : 0) ? 0 : oppLife.current ? opp.fired : null };
+  }, [opp, duel.on, duel.round.n]);
 
   // Hear the other player's shots: their trigger count goes up with every shot they fire.
   const oppFired = opponentId ? g.players[opponentId]?.fired ?? 0 : 0;
@@ -349,7 +364,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
       setHurt({ shotId: l.shot, key: Date.now() });
       hurtSound(l.shot, l.alive);
     } else if (l.alive && !prev.alive) {
-      sfx.respawn();
+      if (!duel.on) sfx.respawn();
       weapon.refill();
     }
   }, [me?.life]);
@@ -374,6 +389,8 @@ export function Live({ code, g }: { code: string; g: GameView }) {
   const [killcam, setKillcam] = useState<string | null>(null);
   const deathShot = me && !me.life.alive ? me.life.shot : '';
   useEffect(() => {
+    // Between a duel's rounds it stays, also once you're back up.
+    if (!deathShot && duel.on) return;
     setKillcam(null);
     if (!deathShot) return;
     // It's deleted from the database as the game ends. What's on screen stays.
@@ -381,7 +398,8 @@ export function Live({ code, g }: { code: string; g: GameView }) {
   }, [code, deathShot]);
 
   // ---------- derived HUD values ----------
-  const rows = useMemo(() => scoreboard(g.players, g.shots), [g.players, g.shots]);
+  const rows = useMemo(() => scoreboard(g.players, g.shots, duel.on ? resultsOf(g.rounds, g.shots, g.players) : undefined), [g.players, g.shots, g.rounds, duel.on]);
+  const theirRow = rows.find((r) => r.uid === opponentId);
   const myRow = rows.find((r) => r.uid === uid);
   const feed = useMemo(() => killFeed(g.shots, 3), [g.shots]);
   const remaining = meta.endAt ? Math.max(0, meta.endAt - now) : 0;
@@ -400,30 +418,38 @@ export function Live({ code, g }: { code: string; g: GameView }) {
       <div className="hud">
         <div className="hud-top">
           <button className="hud-chip" onClick={() => setMenu(true)} aria-label="Menu"><Menu /></button>
-          <div className="hud-chip hp" aria-label={`Health ${hp}`}>
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span>HP</span>
-              <span className="num">{hp}</span>
+          {!duel.on && (
+            <div className="hud-chip hp" aria-label={`Health ${hp}`}>
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <span>HP</span>
+                <span className="num">{hp}</span>
+              </div>
+              <div className="hp-bar"><div className={`hp-fill${hp <= HURT.lowHp ? ' low' : ''}`} style={{ width: `${hp}%` }} /></div>
             </div>
-            <div className="hp-bar"><div className={`hp-fill${hp <= HURT.lowHp ? ' low' : ''}`} style={{ width: `${hp}%` }} /></div>
-          </div>
+          )}
           <div className="spacer" />
-          <div className="hud-chip num upright" aria-label="Time left">{formatClock(remaining)}</div>
-          <div className="hud-chip num upright" aria-label="Your kills">K {myRow?.kills ?? 0}</div>
+          {duel.on ? (
+            <div className="hud-chip num upright" aria-label={`You ${myRow?.points ?? 0}, ${opponentName} ${theirRow?.points ?? 0}`}>{myRow?.points ?? 0} : {theirRow?.points ?? 0}</div>
+          ) : (
+            <>
+              <div className="hud-chip num upright" aria-label="Time left">{formatClock(remaining)}</div>
+              <div className="hud-chip num upright" aria-label="Your kills">K {myRow?.kills ?? 0}</div>
+            </>
+          )}
         </div>
         {/* Sideways there's room for both scores, either side of the clock. */}
         <div className="hud-chip hud-score sideways" data-testid="score">
           <span className="who">You</span>
-          <span className="num mine">{myRow?.kills ?? 0}</span>
-          <span className="num clock" aria-label="Time left">{formatClock(remaining)}</span>
-          <span className="num theirs">{rows.find((r) => r.uid === opponentId)?.kills ?? 0}</span>
+          <span className="num mine">{myRow?.points ?? 0}</span>
+          {duel.on ? <span className="num clock">First to {rules.killLimit}</span> : <span className="num clock" aria-label="Time left">{formatClock(remaining)}</span>}
+          <span className="num theirs">{theirRow?.points ?? 0}</span>
           <span className="who">{opponentName}</span>
         </div>
 
         <div className="feed">
-          {prot && <div className="feed-line" style={{ color: 'var(--ok)' }}>Protected</div>}
+          {prot && !duel.on && <div className="feed-line" style={{ color: 'var(--ok)' }}>Protected</div>}
           {detector === 'loading' && <div className="feed-line">Loading the AI</div>}
-          {feed.map((s) => (
+          {!duel.on && feed.map((s) => (
             <div className="feed-line" key={s.id}>
               <b>{players.current[s.by]?.name ?? '?'}</b> eliminated <b>{players.current[s.target]?.name ?? '?'}</b>
             </div>
@@ -433,6 +459,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         <Crosshair lock={lock} />
         {opponentName && <AimTag lock={lock} name={opponentName} />}
         {marker && <HitMarker key={`marker-${marker.key}`} kill={marker.kill} head={marker.head} />}
+        {duel.on && <DuelCall duel={duel} />}
         {showHurt && (
           <div className="toast bad">
             {hurtShot!.via === 'grenade' ? `Grenade from ${hurtBy}` : `${hurtShot!.head ? 'Headshot by' : 'Hit by'} ${hurtBy}${hurtGun ? `'s ${hurtGun}` : ''}`}
@@ -443,7 +470,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         {flash.throws > 0 && <ThrownFlashbang key={flash.throws} />}
         {grenade.throws > 0 && <ThrownGrenade key={`g${grenade.throws}`} />}
         {warning !== null && <GrenadeWarning start={warning} />}
-        <Gun gun={myGun.id} held={started && !!me?.life.alive} scoped={scope.scoped} shots={weapon.shots} reloading={weapon.reloading} empty={weapon.ammo === 0} log={replay.gun} />
+        <Gun gun={myGun.id} held={started && !!me?.life.alive && (!duel.on || duel.gunUp)} scoped={scope.scoped} shots={weapon.shots} reloading={weapon.reloading} empty={weapon.ammo === 0} log={replay.gun} />
         <Controls
           gun={myGun}
           weapon={weapon}
@@ -452,13 +479,27 @@ export function Live({ code, g }: { code: string; g: GameView }) {
           flash={flash}
           grenadeArmed={inBlastRange}
           flashArmed={inView}
+          duel={duel.on}
           disabled={!me?.life.alive || !started}
         />
       </div>
 
       {flashed && <Whiteout key={flashed.id} start={flashed.start} by={flashed.by} />}
 
-      {!started && (
+      {duel.on && (
+        <DuelCover
+          duel={duel}
+          g={g}
+          code={code}
+          opponentId={opponentId}
+          photo={killcam}
+          canPlay={!!rig && detector === 'ready'}
+          wait="Loading the AI"
+          onMenu={() => setMenu(true)}
+        />
+      )}
+
+      {!duel.on && !started && (
         <div className="cover">
           <div className="kicker">Get in position</div>
           <div className="big num">{Math.max(1, Math.ceil(countdownMs / 1000))}</div>
@@ -466,7 +507,7 @@ export function Live({ code, g }: { code: string; g: GameView }) {
         </div>
       )}
 
-      {started && me && !me.life.alive && (
+      {!duel.on && started && me && !me.life.alive && (
         <div className="cover down" data-testid="eliminated">
           <div className="title">Eliminated{killer ? ` by ${killer}` : ''}</div>
           {killcam ? <img className="killcam" src={killcam} alt="The shot that eliminated you" /> : <div className="killcam killcam-empty">Loading the shot…</div>}

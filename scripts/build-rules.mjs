@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GUNS } from '../src/game/guns.ts';
+import { DUEL } from '../src/game/duel.ts';
 import { FLASH } from '../src/game/flash.ts';
 import { GRENADE } from '../src/game/grenade.ts';
 
@@ -30,6 +31,9 @@ const rule = (name) => `${meta}.child('rules').child('${name}').val()`;
 const player = (uid) => `${game}.child('players').child(${uid})`;
 const me = player('auth.uid');
 const newTarget = (rec) => player(`newData.child('${rec}').val()`);
+/** Quick Draw. A game from before it has no mode, and is a match. */
+const duel = `${rule('mode')} == 'duel'`;
+const match = `${rule('mode')} != 'duel'`;
 /** The live window: started and not yet over. */
 const inWindow = and(`${state} == 'live'`, `now >= ${meta}.child('startAt').val()`, `now < ${meta}.child('endAt').val()`);
 /** You and your target are both seated and alive, and it isn't you. */
@@ -87,7 +91,8 @@ const hit = and(
   "data.child('alive').val() == true",
   "newData.child('seq').val() == data.child('seq').val() + 1",
   "newData.child('spawnAt').val() == data.child('spawnAt').val()",
-  paren(damageTaken),
+  // One hit wins a duel's round, with any gun. A match goes by the damage.
+  paren(or(paren(and(duel, paren(takes(rule('hp'))))), paren(and(match, paren(damageTaken))))),
 );
 const respawn = and(
   'auth.uid == $uid',
@@ -114,17 +119,32 @@ const reset = and(
 
 // ---------- shots and flashbangs ----------
 
+// In a duel, a shot belongs to a round: it's past DRAW, and the same write makes it the shot that
+// won it. `draw` is how long after DRAW the shooter's phone says it was, which is only shown.
+const roundOf = "newData.child('round').val() + ''";
+const drawAt = `${game}.child('duel').child(${roundOf}).child('drawAt')`;
+const inRound = and(
+  duel,
+  "newData.child('round').isNumber()",
+  "newData.child('draw').isNumber()",
+  `${drawAt}.exists()`,
+  `now >= ${drawAt}.val()`,
+  `newData.child('draw').val() <= now - ${drawAt}.val() + 1000`,
+  `newData.parent().parent().child('duel').child(${roundOf}).child('shot').val() == $id`,
+);
 // A gun shot: your gun's cooldown has passed, and the write stamps the next one.
 const byGun = and(
   "newData.child('via').val() == 'ai'",
   `newData.child('gun').val() == ${myGun}.child('id').val()`,
   `now >= ${me}.child('lastShotAt').val() + ${myGun}.child('cooldownMs').val()`,
   stamps('lastShotAt'),
+  paren(or(paren(and(match, "!newData.child('round').exists()")), paren(inRound))),
 );
 // A grenade's blast: in the window after your last throw, in reach, never a headshot, and the
 // write marks that throw as used, so one throw can only hit once.
 const lastThrow = `${me}.child('lastGrenadeAt').val()`;
 const byGrenade = and(
+  match,
   "newData.child('via').val() == 'grenade'",
   "newData.child('gun').val() == 'grenade'",
   "newData.child('head').val() != true",
@@ -149,6 +169,7 @@ const shotValidate = and(
 );
 
 const flashValidate = and(
+  match,
   "newData.hasChildren(['by', 'target', 'dist', 'at'])",
   inWindow,
   "newData.child('target').val() != auth.uid",
@@ -160,6 +181,51 @@ const flashValidate = and(
   `${newTarget('target')}.child('life').child('alive').val() == true`,
   `now >= ${newTarget('target')}.child('life').child('spawnAt').val() + ${rule('protectMs')}`,
 );
+
+// ---------- a duel's rounds ----------
+
+// Both say they're ready, the host sets the times, and the round ends once: with a shot, or with
+// whoever fired before DRAW owning up to it.
+const round = `${game}.child('duel').child($n)`;
+const readyIs = (seat) => `${round}.child('ready').child(${game}.child('slots').child('${seat}').val()).val() == true`;
+const undecided = (own) => `!newData.parent().child('${own === 'shot' ? 'foul' : 'shot'}').exists()`;
+const walkMs = DUEL.steps * DUEL.stepMs;
+const roundRules = {
+  ready: {
+    $uid: {
+      '.write': 'auth != null && auth.uid == $uid && !data.exists()',
+      '.validate': and('newData.val() == true', duel, `${state} == 'live'`, `${me}.child('slot').val() >= 0`, `!${round}.child('drawAt').exists()`),
+    },
+  },
+  startAt: {
+    '.write': `auth != null && ${isHost} && !data.exists()`,
+    '.validate': and('newData.isNumber()', duel, inWindow, readyIs(0), readyIs(1), 'newData.val() >= now', 'newData.val() <= now + 5000', "newData.parent().child('drawAt').exists()"),
+  },
+  drawAt: {
+    '.write': `auth != null && ${isHost} && !data.exists()`,
+    '.validate': and(
+      'newData.isNumber()',
+      "newData.parent().child('startAt').isNumber()",
+      `newData.val() >= newData.parent().child('startAt').val() + ${walkMs + DUEL.waitMs.min}`,
+      `newData.val() <= newData.parent().child('startAt').val() + ${walkMs + DUEL.waitMs.max}`,
+    ),
+  },
+  shot: {
+    '.write': `auth != null && ${me}.exists() && !data.exists()`,
+    '.validate': and(
+      'newData.isString()',
+      undecided('shot'),
+      `!${game}.child('shots').child(newData.val()).exists()`,
+      "newData.parent().parent().parent().child('shots').child(newData.val()).child('by').val() == auth.uid",
+      "newData.parent().parent().parent().child('shots').child(newData.val()).child('round').val() + '' == $n",
+    ),
+  },
+  foul: {
+    '.write': `auth != null && ${me}.child('slot').val() >= 0 && !data.exists()`,
+    '.validate': and('newData.val() == auth.uid', undecided('foul'), inWindow, `${round}.child('drawAt').exists()`, `now >= ${round}.child('startAt').val()`, `now < ${round}.child('drawAt').val() + ${DUEL.foulGraceMs}`),
+  },
+  ...closed,
+};
 
 // ---------- the whole file ----------
 
@@ -188,7 +254,9 @@ export const RULES = {
             '.validate': "newData.isNumber() && (newData.val() == data.val() || newData.val() == newData.parent().child('startAt').val() + newData.parent().child('rules').child('durationMs').val())",
           },
           rules: {
-            '.validate': "newData.hasChildren(['hp', 'respawnMs', 'protectMs', 'durationMs', 'killLimit'])",
+            // The mode is optional, so it can't be taken away mid-game either.
+            '.validate': `newData.hasChildren(['hp', 'respawnMs', 'protectMs', 'durationMs', 'killLimit']) && (${state} != 'live' || newData.child('mode').val() == data.child('mode').val())`,
+            mode: { '.validate': "newData.val() == 'match' || newData.val() == 'duel'" },
             hp: { '.validate': 'newData.val() == 100' },
             protectMs: { '.validate': 'newData.val() == 2000' },
             respawnMs: ruleLimit(3000, 30000),
@@ -225,10 +293,11 @@ export const RULES = {
             },
             lastShotAt: stampField,
             lastFlashAt: stampField,
+            clock: stampField,
             // A throw, in a live game, once the last one has recharged.
             lastGrenadeAt: {
               '.write': 'auth != null && auth.uid == $uid',
-              '.validate': `newData.isNumber() && ((newData.val() == 0 && !data.exists()) || (newData.val() == now && ${state} == 'live' && (!data.exists() || now >= data.val() + ${GRENADE.cooldownMs})))`,
+              '.validate': `newData.isNumber() && ((newData.val() == 0 && !data.exists()) || (newData.val() == now && ${state} == 'live' && ${match} && (!data.exists() || now >= data.val() + ${GRENADE.cooldownMs})))`,
             },
             // The throw that has already hit someone; set by the hit itself.
             grenadeHitOf: {
@@ -272,6 +341,8 @@ export const RULES = {
             at: { '.validate': 'newData.val() == now' },
             kill: typed('isBoolean'),
             head: typed('isBoolean'),
+            round: typed('isNumber'),
+            draw: { '.validate': 'newData.isNumber() && newData.val() >= 0' },
             ...closed,
           },
         },
@@ -288,6 +359,12 @@ export const RULES = {
             at: { '.validate': 'newData.val() == now' },
             ...closed,
           },
+        },
+
+        duel: {
+          '.read': members,
+          '.write': hostClears,
+          $n: { '.validate': '$n.matches(/^[1-9][0-9]?$/)', ...roundRules },
         },
 
         killcams: {

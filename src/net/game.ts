@@ -3,8 +3,9 @@
 import {
   get, increment, onDisconnect, onValue, push, ref, serverTimestamp, set, update, type DatabaseReference,
 } from 'firebase/database';
-import { database, serverNow } from './firebase.ts';
-import { DEFAULT_RULES, freshLife, lifeAfterHit, shotDamage, type GameRules, type Life } from '../game/rules.ts';
+import { database, measureClock, serverNow } from './firebase.ts';
+import { DEFAULT_RULES, freshLife, isDuel, lifeAfterHit, shotDamage, type GameMode, type GameRules, type Life } from '../game/rules.ts';
+import { DUEL, timesFor } from '../game/duel.ts';
 import { gunDoc, type GunDoc, type GunId } from '../game/guns.ts';
 import { FLASH } from '../game/flash.ts';
 import { grenadeDamage } from '../game/grenade.ts';
@@ -34,6 +35,8 @@ export interface PlayerDoc {
   lastGrenadeAt?: number;
   /** The throw (its lastGrenadeAt) that already hit someone. */
   grenadeHitOf?: number;
+  /** Written to time the trip to the server (syncClock). */
+  clock?: number;
   /** Picked in the Armory; locked while a game is live. */
   gun?: GunDoc;
   online?: boolean;
@@ -144,8 +147,15 @@ export async function setRules(code: string, rules: Partial<Pick<GameRules, 'res
   await update(gameRef(code, 'meta'), changes);
 }
 
+/** Match or Quick Draw. Each starts from its own settings. */
+export async function setMode(code: string, mode: GameMode) {
+  const { killLimit, respawnMs, durationMs } = mode === 'duel' ? DUEL.rules : DEFAULT_RULES;
+  await update(gameRef(code, 'meta'), { 'rules/mode': mode, 'rules/killLimit': killLimit, 'rules/respawnMs': respawnMs, 'rules/durationMs': durationMs });
+}
+
 export async function startGame(code: string, rules: GameRules) {
-  const startAt = Math.round(serverNow() + COUNTDOWN_MS);
+  // A duel has its own count before every round.
+  const startAt = Math.round(serverNow() + (isDuel(rules) ? DUEL.startMs : COUNTDOWN_MS));
   await update(gameRef(code, 'meta'), { state: 'live', startAt, endAt: startAt + rules.durationMs });
 }
 
@@ -153,9 +163,9 @@ export async function endGame(code: string) {
   await set(gameRef(code, 'meta/state'), 'ended');
 }
 
-/** Host only, after a game: clears shots, flashbangs and kill cams and gives everyone full health. */
+/** Host only, after a game: clears shots, flashbangs, kill cams and rounds, and gives everyone full health. */
 export async function playAgain(code: string, players: Players, rules: GameRules) {
-  const changes: Record<string, unknown> = { 'meta/state': 'lobby', shots: null, flashes: null, killcams: null };
+  const changes: Record<string, unknown> = { 'meta/state': 'lobby', shots: null, flashes: null, killcams: null, duel: null };
   for (const [uid, p] of Object.entries(players)) {
     changes[`players/${uid}/life`] = freshLife(rules, p.life?.seq ?? 0);
     changes[`players/${uid}/fired`] = 0;
@@ -189,6 +199,8 @@ export interface HitRequest {
   distanceM: number | null;
   /** On the head: double damage. */
   head?: boolean;
+  /** In a duel: which round, and how long after DRAW you fired (ms). One hit wins it. */
+  duel?: { round: number; drawMs: number } | null;
 }
 
 export type HitResult =
@@ -196,13 +208,15 @@ export type HitResult =
   | { ok: false; reason: 'down' | 'protected' | 'rejected' };
 
 function hitChanges(me: string, req: HitRequest, life: Life, gun: GunDoc, shotId: string) {
-  const next = lifeAfterHit(life, shotDamage(gun, !!req.head), shotId, Date.now());
+  const { duel } = req;
+  const next = lifeAfterHit(life, duel ? life.hp : shotDamage(gun, !!req.head), shotId, Date.now());
   // 0 means unknown; the HUD leaves it out.
   const dist = req.distanceM === null ? 0 : Math.max(0, Math.min(200, Math.round(req.distanceM * 10) / 10)) || 0;
   return {
     next,
     changes: {
-      [`shots/${shotId}`]: { by: me, target: req.target, via: 'ai', gun: gun.id, dist, at: serverTimestamp(), kill: !next.alive, ...(req.head ? { head: true } : {}) },
+      [`shots/${shotId}`]: { by: me, target: req.target, via: 'ai', gun: gun.id, dist, at: serverTimestamp(), kill: !next.alive, ...(req.head ? { head: true } : {}), ...(duel ? { round: duel.round, draw: Math.max(0, Math.round(duel.drawMs)) } : {}) },
+      ...(duel ? { [`duel/${duel.round}/shot`]: shotId } : {}),
       [`players/${req.target}/life`]: { ...next, diedAt: next.alive ? 0 : serverTimestamp() },
       [`players/${me}/lastShotAt`]: serverTimestamp(),
     },
@@ -308,6 +322,30 @@ export async function sendGrenadeHit(code: string, me: string, req: HitRequest, 
     }
   }
   return { ok: false, reason: life.alive ? 'rejected' : 'down' };
+}
+
+/** Sets this phone's clock by the server's, so DRAW comes at the same moment on both. */
+export async function syncClock(code: string, me: string) {
+  const r = gameRef(code, `players/${me}/clock`);
+  await measureClock(async () => {
+    await set(r, serverTimestamp());
+    return (await get(r)).val() as number;
+  });
+}
+
+/** You're back to back and ready for a duel's round. */
+export async function setReady(code: string, me: string, round: number) {
+  await set(gameRef(code, `duel/${round}/ready/${me}`), true);
+}
+
+/** Host only, once both are ready: when the walk starts and when it's DRAW, for both phones. */
+export async function startRound(code: string, round: number) {
+  await update(gameRef(code, `duel/${round}`), timesFor(serverNow(), Math.random()));
+}
+
+/** You fired before DRAW, so the round goes to the other player. */
+export async function falseStart(code: string, me: string, round: number) {
+  await set(gameRef(code, `duel/${round}/foul`), me);
 }
 
 export async function countTrigger(code: string, me: string) {

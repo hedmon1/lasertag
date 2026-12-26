@@ -76,7 +76,7 @@ function hudClashes() {
   const name = ({ el }) => (el.getAttribute('aria-label') ?? el.innerText).replace(/\s+/g, ' ').trim() || el.className;
   const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
   const fixed = all('.hud-chip, .hud-btn, .fire'); // buttons and readouts
-  const notes = all('.feed-line, .toast, .grenade-warning, .aim-name, .stats'); // come and go
+  const notes = all('.feed-line, .toast, .grenade-warning, .aim-name, .stats, .duel-call'); // come and go
   const gun = gunPixels();
   const problems = [];
   const [aim] = all('.crosshair');
@@ -235,7 +235,7 @@ export async function screensMatch(A, B, { app, check, say }) {
     'player 1*': page.locator('.list-item').nth(0),
     'player 2*': page.locator('.list-item').nth(1),
     'Change gun': page.getByRole('link', { name: /^Change gun/ }),
-    Settings: button(page, 'Settings'),
+    [page === A ? 'Change game' : 'Settings']: button(page, page === A ? 'Change game' : 'Settings'),
     'the safety line*': page.locator('.hint'),
   });
   await A.getByText('Waiting for player 2').waitFor({ timeout: 8000 });
@@ -257,9 +257,9 @@ export async function screensMatch(A, B, { app, check, say }) {
   await fits(B, 'lobby-rename', { 'the name box': B.getByLabel('Your name'), Save: button(B, 'Save') });
   await button(B, 'Save').click();
 
-  await button(A, 'Settings').click();
+  await button(A, 'Change game').click();
   const setting = (label) => A.getByRole('group', { name: label });
-  await fits(A, 'settings', { Close: button(A, 'Close'), 'Game length': setting('Game length'), 'Kills to win': setting('Kills to win'), 'Respawn time': setting('Respawn time') });
+  await fits(A, 'settings', { Close: button(A, 'Close'), Game: setting('Game'), 'Game length': setting('Game length'), 'Kills to win': setting('Kills to win'), 'Respawn time': setting('Respawn time') });
   await A.keyboard.press('Escape');
   await A.locator('dialog').waitFor({ state: 'detached', timeout: 3000 });
 
