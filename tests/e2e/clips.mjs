@@ -13,7 +13,7 @@ const DB = 'http://127.0.0.1:9000';
 const NAMESPACE = 'demo-laser-tag-default-rtdb';
 
 /** The first kill wins. The lobby doesn't go that low, so this goes straight to the emulator. */
-async function firstKillWins(code) {
+export async function firstKillWins(code) {
   const r = await fetch(`${DB}/games/${code}/meta/rules.json?ns=${NAMESPACE}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner' }, body: JSON.stringify({ killLimit: 1 }) });
   if (!r.ok) throw new Error(`The emulator refused the kill limit: ${r.status}`);
 }
@@ -90,6 +90,8 @@ export async function clipMatch(A, B, { app, check, say, startMatch }) {
     navigator.share = async (d) => { window.__shared = d; };
   });
   const code = await startMatch(A, B, { names: ['Ann', 'Bartholomew Wong'], setup: firstKillWins });
+  const ahead = await A.evaluate(() => ['compose', 'sticker', 'viewmodel'].filter((n) => !performance.getEntriesByType('resource').some((r) => r.name.includes(`/${n}.ts`))));
+  check(ahead.length === 0, `The clip maker and the 3D gun are loaded before the match starts${ahead.length ? `, but not ${ahead.join()}` : ''}`);
   await A.waitForFunction(() => window.__ltRecorder?.state === 'recording' && window.__ltRecorder.ring.length > 45, null, { timeout: 15000 });
   const [size, waiting] = await A.evaluate(() => [window.__ltRecorder.size, window.__ltRecorder.ring.length]);
   check(waiting > 45, `Ann's phone keeps the last seconds of her camera (${waiting} pictures so far, size ${size})`);

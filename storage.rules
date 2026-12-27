@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// Only the server (functions/) puts files here, and no rule applies to it. So nobody can upload
+// anything, and nobody can list what's there. A clip's file can be opened by whoever has its
+// link: the name is random, and changes when the clip is hidden.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /clips/{file} {
+      allow get: if true;
+    }
+  }
+}

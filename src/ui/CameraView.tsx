@@ -11,7 +11,10 @@ export interface CameraRig {
   pipeline: PeoplePipeline;
 }
 
-/** Opens the rear camera and starts the person detector. Closes both on unmount. */
+/**
+ * Opens the rear camera and starts the person detector. Closes both on unmount. Locking the phone,
+ * a call or another app can pause the camera or end it, so it starts again once you're back.
+ */
 export function useCameraRig(quality: Quality = savedQuality()) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [rig, setRig] = useState<CameraRig | null>(null);
@@ -24,6 +27,13 @@ export function useCameraRig(quality: Quality = savedQuality()) {
     let cancelled = false;
     let made: CameraRig | null = null;
     setError(null);
+    const wake = () => {
+      if (cancelled || !made || document.visibilityState !== 'visible') return;
+      if (made.camera.track.readyState === 'ended') setAttempt((a) => a + 1);
+      else if (video.paused) video.play().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', wake);
+    video.addEventListener('pause', wake);
     // One question at a time: the phone may still be asking about motion.
     motionAnswered().then(() => (cancelled ? null : openCamera(video, quality))).then(
       (camera) => {
@@ -33,6 +43,7 @@ export function useCameraRig(quality: Quality = savedQuality()) {
         const pipeline = new PeoplePipeline(video);
         pipeline.start();
         made = { video, camera, pipeline };
+        camera.track.addEventListener('ended', wake);
         // Dev builds expose the rig for debugging and the E2E test.
         if (import.meta.env.DEV) (window as unknown as { __ltRig?: CameraRig }).__ltRig = made;
         setRig(made);
@@ -41,6 +52,8 @@ export function useCameraRig(quality: Quality = savedQuality()) {
     );
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', wake);
+      video.removeEventListener('pause', wake);
       made?.pipeline.stop();
       made?.camera.stop();
       setRig(null);

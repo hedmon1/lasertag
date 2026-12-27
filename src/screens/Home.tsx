@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { CircleQuestionMark, Crosshair, Eye, Footprints, LogIn, Plus, Ruler, Target, Timer, UserRound, Users } from 'lucide-react';
+import { CircleQuestionMark, Clapperboard, Crosshair, Eye, Footprints, LogIn, Plus, Ruler, Target, Timer, UserRound, Users } from 'lucide-react';
+import { useClipsOpen } from '../clips/server.ts';
 import { cleanName, isGameCode, joinGame, normalizeCode, readMeta } from '../net/game.ts';
 import { usingEmulators } from '../net/firebase.ts';
 import { go } from '../ui/router.ts';
@@ -9,6 +10,8 @@ import { useNewGame } from '../ui/useNewGame.ts';
 import { AttractScene, ControlDeck } from '../ui/Arcade.tsx';
 import { GunTile } from '../ui/GunTile.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
+import { StarringNotice } from '../ui/Starring.tsx';
+import { webPage } from '../native.ts';
 import { savedGun } from '../ui/loadout.ts';
 import { askForMotion } from '../ui/viewmodel/motion.ts';
 import { gun as gunById } from '../game/guns.ts';
@@ -18,6 +21,7 @@ export function Home() {
   const [code, setCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [help, setHelp] = useState(false);
+  const clipsOpen = useClipsOpen();
   const [equipped] = useState(() => gunById(savedGun()));
 
   async function onJoin() {
@@ -99,12 +103,14 @@ export function Home() {
 
       <section className="extras">
         <GunTile gun={equipped} action="Armory" href="#/armory" />
-        <div className="row">
+        <div className={`row${clipsOpen ? ' three' : ''}`}>
+          {clipsOpen && <a className="btn btn-small grow" href={webPage('clips')}><Clapperboard />Clips</a>}
           <a className="btn btn-small grow" href="#/practice" onClick={askForMotion}><Target />Practice</a>
           <button className="btn btn-small grow" onClick={() => setHelp(true)}><CircleQuestionMark />Help</button>
         </div>
       </section>
 
+      <StarringNotice />
       {help && (
         <Sheet title="How to play" tone="yellow" icon={<CircleQuestionMark />} onClose={() => setHelp(false)}>
           <ol className="steps">
@@ -118,6 +124,7 @@ export function Home() {
             <p className="grow muted">See how far away your camera can spot someone.</p>
             <a className="btn btn-small" href="#/range"><Ruler />Range test</a>
           </div>
+          <p className="small muted links"><a href="#/rules">Rules</a><a href="#/privacy">Privacy</a></p>
           {usingEmulators && (
             <p className="small muted">Local test mode: games run on this computer's Firebase emulators.</p>
           )}

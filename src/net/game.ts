@@ -163,7 +163,10 @@ export async function endGame(code: string) {
   await set(gameRef(code, 'meta/state'), 'ended');
 }
 
-/** Host only, after a game: clears shots, flashbangs, kill cams and rounds, and gives everyone full health. */
+/**
+ * Host only, after a game: clears shots, flashbangs, kill cams and rounds, and gives everyone full
+ * health. The kills stay: a clip can still be posted after the next match has started.
+ */
 export async function playAgain(code: string, players: Players, rules: GameRules) {
   const changes: Record<string, unknown> = { 'meta/state': 'lobby', shots: null, flashes: null, killcams: null, duel: null };
   for (const [uid, p] of Object.entries(players)) {
@@ -217,10 +220,16 @@ function hitChanges(me: string, req: HitRequest, life: Life, gun: GunDoc, shotId
     changes: {
       [`shots/${shotId}`]: { by: me, target: req.target, via: 'ai', gun: gun.id, dist, at: serverTimestamp(), kill: !next.alive, ...(req.head ? { head: true } : {}), ...(duel ? { round: duel.round, draw: Math.max(0, Math.round(duel.drawMs)) } : {}) },
       ...(duel ? { [`duel/${duel.round}/shot`]: shotId } : {}),
+      ...(next.alive ? {} : killRecord(me, req.target, shotId)),
       [`players/${req.target}/life`]: { ...next, diedAt: next.alive ? 0 : serverTimestamp() },
       [`players/${me}/lastShotAt`]: serverTimestamp(),
     },
   };
+}
+
+/** Kept with every kill, so the server can tell a clip of it is real (functions/src/post.ts). */
+function killRecord(me: string, target: string, shotId: string) {
+  return { [`kills/${shotId}`]: { by: me, target, at: serverTimestamp() } };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -313,6 +322,7 @@ export async function sendGrenadeHit(code: string, me: string, req: HitRequest, 
         [`shots/${shotId}`]: { by: me, target: req.target, via: 'grenade', gun: 'grenade', dist, at: serverTimestamp(), kill: !next.alive },
         [`players/${req.target}/life`]: { ...next, diedAt: next.alive ? 0 : serverTimestamp() },
         [`players/${me}/grenadeHitOf`]: thrownAt,
+        ...(next.alive ? {} : killRecord(me, req.target, shotId)),
       });
       return { ok: true, shotId, kill: !next.alive };
     } catch {

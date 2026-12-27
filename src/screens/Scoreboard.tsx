@@ -10,6 +10,7 @@ import { roundKey } from '../replay/kill.ts';
 import { go } from '../ui/router.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { ClipCard } from '../ui/Clips.tsx';
+import { StarringNotice } from '../ui/Starring.tsx';
 
 export function Scoreboard({ code, g }: { code: string; g: GameView }) {
   const meta = g.meta!;
@@ -115,6 +116,7 @@ export function Scoreboard({ code, g }: { code: string; g: GameView }) {
         </div>
       </div>
 
+      <StarringNotice />
       {stats && (
         <Sheet title="Stats" tone="cyan" icon={<ChartColumn />} onClose={() => setStats(false)}>
           <table className={`score${duel ? ' duel' : ''}`}>

@@ -4,13 +4,16 @@ import type { GameView } from '../net/useGame.ts';
 import { SEATS, renamePlayer, setGun, setMode, setRules, startGame } from '../net/game.ts';
 import { DUEL } from '../game/duel.ts';
 import { isDuel, type GameMode } from '../game/rules.ts';
+import { setOptOut, useClipsOpen, useOptOut } from '../clips/server.ts';
 import { peopleAI } from '../detect/people.ts';
+import { clips } from '../replay/clips.ts';
 import { gameLink, go } from '../ui/router.ts';
 import { save } from '../ui/storage.ts';
 import { GunTile } from '../ui/GunTile.tsx';
 import { LinkButton } from '../ui/LinkButton.tsx';
 import { Qr } from '../ui/Qr.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
+import { StarringNotice } from '../ui/Starring.tsx';
 import { savedGun } from '../ui/loadout.ts';
 import { gun as gunById } from '../game/guns.ts';
 
@@ -33,10 +36,15 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
   const [starting, setStarting] = useState(false);
   const [settings, setSettings] = useState(false);
   const [scan, setScan] = useState(false);
+  const clipsOpen = useClipsOpen(), optedOut = useOptOut(uid);
 
-  // Start loading the person detector now so it is ready when the game starts.
+  // Start loading the person detector now so it is ready when the game starts, then the 3D gun
+  // and what makes the clips.
   useEffect(() => {
-    peopleAI.load();
+    peopleAI.load().then(() => {
+      import('../ui/viewmodel/viewmodel.ts').catch(() => {});
+      clips.prepare();
+    });
   }, []);
 
   // Back from the Armory with a different gun: put it on your player for the next round.
@@ -161,6 +169,7 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
         </Sheet>
       )}
 
+      <StarringNotice />
       {settings && (
         <Sheet title="Settings" tone="yellow" icon={<SlidersHorizontal />} onClose={() => setSettings(false)}>
           <div className="setting">
@@ -189,6 +198,15 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
             </>
           )}
           {!isHost && <p className="small muted">Only the host can change these.</p>}
+          {clipsOpen && (
+            <div className="setting">
+              <span className="label">Clips of you</span>
+              <div className="segmented" role="group" aria-label="Clips of you">
+                <button type="button" aria-pressed={!optedOut} onClick={() => setOptOut(uid, false)}>Can be posted</button>
+                <button type="button" aria-pressed={optedOut} onClick={() => setOptOut(uid, true)}>Can't</button>
+              </div>
+            </div>
+          )}
         </Sheet>
       )}
     </main>

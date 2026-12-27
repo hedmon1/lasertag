@@ -2,6 +2,26 @@
   "database": {
     "rules": "database.rules.json"
   },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs24",
+      "ignore": [
+        "node_modules",
+        "src",
+        "tsconfig.json",
+        "*.log",
+        "**/.*"
+      ],
+      "predeploy": [
+        "npm run build:functions"
+      ]
+    }
+  ],
   "hosting": {
     "public": "dist",
     "ignore": [
@@ -12,11 +32,36 @@
     ],
     "rewrites": [
       {
-        "source": "**",
+        "source": "/c/**",
+        "function": {
+          "functionId": "clipPage",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "!/@(assets|sounds)/**",
         "destination": "/index.html"
       }
     ],
     "headers": [
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/index.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
       {
         "source": "/mediapipe/**",
         "headers": [
@@ -45,6 +90,14 @@
     "database": {
       "host": "127.0.0.1",
       "port": 9000
+    },
+    "functions": {
+      "host": "127.0.0.1",
+      "port": 5001
+    },
+    "storage": {
+      "host": "127.0.0.1",
+      "port": 9199
     },
     "ui": {
       "enabled": false

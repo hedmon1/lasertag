@@ -227,6 +227,19 @@ const roundRules = {
   ...closed,
 };
 
+// ---------- clips people post ----------
+
+// The page is written by the server (functions/), which these rules don't apply to. So here is
+// only what a phone may read, and the two things it writes itself.
+const clips = "root.child('clips')";
+/** The off switch: with no `open` in the database, the page is off. */
+const clipsOpen = `${clips}.child('open').val() == true`;
+const clipsOwner = `(auth != null && ${clips}.child('admins').child(auth.uid).val() == true)`;
+const canWatch = `${clipsOpen} || ${clipsOwner}`;
+const own = 'auth != null && auth.uid == $uid';
+/** Nobody downloads the whole list at once. */
+const PAGE_MAX = 30;
+
 // ---------- the whole file ----------
 
 const ruleLimit = (min, max) =>
@@ -367,6 +380,24 @@ export const RULES = {
           $n: { '.validate': '$n.matches(/^[1-9][0-9]?$/)', ...roundRules },
         },
 
+        // Written with the shot that made it, and never changed. It outlives Play again.
+        kills: {
+          $id: {
+            '.write': "auth != null && !data.exists() && newData.child('by').val() == auth.uid",
+            '.validate': and(
+              "newData.hasChildren(['by', 'target', 'at'])",
+              `!${game}.child('shots').child($id).exists()`,
+              "newData.parent().parent().child('shots').child($id).child('by').val() == auth.uid",
+              "newData.parent().parent().child('shots').child($id).child('kill').val() == true",
+              "newData.parent().parent().child('shots').child($id).child('target').val() == newData.child('target').val()",
+            ),
+            by: typed('isString'),
+            target: typed('isString'),
+            at: { '.validate': 'newData.val() == now' },
+            ...closed,
+          },
+        },
+
         killcams: {
           '.write': hostClears,
           $id: {
@@ -380,6 +411,31 @@ export const RULES = {
           },
         },
       },
+    },
+
+    clips: {
+      open: { '.read': true },
+      admins: { $uid: { '.read': own } },
+      public: {
+        '.read': `(${canWatch}) && (query.limitToLast <= ${PAGE_MAX} || query.limitToFirst <= ${PAGE_MAX})`,
+        '.indexOn': ['rank', 'at'],
+        $id: { '.read': canWatch },
+      },
+      comments: { $id: { '.read': canWatch } },
+      // Your own account, what you upvoted, and the clips others posted of you.
+      people: { $uid: { '.read': own } },
+      votes: { $uid: { '.read': own } },
+      starring: {
+        $uid: {
+          '.read': own,
+          $id: { seen: { '.write': `${own} && data.parent().exists()`, '.validate': 'newData.val() == true' } },
+        },
+      },
+      // "Let others post clips of me", switched off on this phone.
+      optOut: {
+        $uid: { '.read': 'auth != null', '.write': own, '.validate': 'newData.val() == true' },
+      },
+      review: { '.read': clipsOwner },
     },
   },
 };

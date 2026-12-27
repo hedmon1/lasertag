@@ -56,6 +56,15 @@ class Clips {
     this.set(list.slice(0, KEEP));
   }
 
+  /**
+   * Gets the code for clips and stickers before the match, not after it: a release in between
+   * would take it away, and with it the kills.
+   */
+  prepare() {
+    import('./compose.ts').then((m) => m.loadEncoder()).catch(() => {});
+    import('./sticker.ts').catch(() => {});
+  }
+
   /** Makes this clip, unless it's made or another one is on the way. */
   async make(id: string) {
     const clip = this.list.find((c) => c.kill.id === id), footage = clip?.kill.footage;

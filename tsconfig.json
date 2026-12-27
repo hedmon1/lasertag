@@ -17,5 +17,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "tests", "scripts", "vite.config.ts", "vitest.config.ts", "vitest.rules.config.ts"]
+  "include": ["src", "tests", "scripts", "vite.config.ts", "vitest.config.ts", "vitest.rules.config.ts", "vitest.clips.config.ts", "vite.functions.config.ts"]
 }

@@ -1,6 +1,6 @@
 # Laser Tag
 
-Two-player laser tag played with phones. Your phone camera is the blaster: put the crosshair on the other player and press Fire. An AI running on the phone checks that the crosshair is actually on a person. It runs as a web link, so there's nothing to install, and it works on iPhone and Android.
+Two-player laser tag played with phones. Your phone camera is the blaster: put the crosshair on the other player and press Fire. An AI running on the phone checks that the crosshair is actually on a person. It runs as a web link, so there's nothing to install, and it works on iPhone and Android. The same game also builds as an iPhone app (see The iPhone app).
 
 ## How a shot is decided
 
@@ -92,6 +92,8 @@ Sideways, each thumb gets a **Fire** button, so you can hold Scope with one and 
 
 Both Fire buttons are one trigger. An automatic gun keeps firing until both thumbs let go. Practice and the Range test use the same layout, with the gun and Boxes at the top right.
 
+If you lock the phone, take a call or switch apps, the camera starts again when you're back.
+
 If you turn the phone during a match, the AI starts fresh on the camera's new shape. A shot taken as you turn is only checked against frames from before the turn.
 
 ## The scoreboard
@@ -135,9 +137,36 @@ Each one is only offered when it's true (`src/game/captions.ts`). "Never fired b
 
 - **QR code:** while you wait in the lobby, **QR code** shows one that opens the game's join link. The other phone's camera scans it. It closes by itself when they join.
 - **Challenge:** in the list of kills, **Challenge** sends a link such as `#/vs/Ann`. It opens a page that says "Ann wants a match" with one **Play** button. They may not be near you, so Play makes a new game for them and whoever they play with.
-- **Link previews:** a link in a chat shows the game's name, a line about it and a picture (`public/preview.png`). Chats only see the site's address, not what's after the `#`, so every link has the same preview.
+- **Link previews:** a link in a chat shows the game's name, a line about it and a picture (`public/preview.png`). Chats only see the site's address, not what's after the `#`, so every link has the same preview. A clip's link is `/c/...` instead, so it shows the clip's own picture and caption.
 
 **The name and address are in one place,** `src/ui/brand.ts`: the page title, the home screen, the end of every clip, file names and link previews all use it. After changing it, run `npm run preview-image` to draw the picture again, in Chrome, with the game's own gun and crosshair.
+
+## The clips page
+
+People can post their kill clips, and others watch, upvote and comment on them (`#/clips`). **It's off until you set it up and open it** (see Setting up the clips page): until then there's no Clips button and no Post button, and the rest of the game is the same.
+
+- **Only kills the game filmed can be posted.** There's no upload button. Post is on your own clips, and the server checks that the kill really happened, was yours, was in the last day and wasn't posted before. Someone determined could still send a video of something else, which is what the filter and reports are for.
+- **An account is only for posting, commenting and upvoting.** It's Google sign-in, asked for at that moment, with a nickname, "I'm 13 or older" and the rules. Playing, watching and saving clips never need one. It's separate from the game's own nameless sign-in, so it can't throw anyone out of a match.
+- **The player in the clip is told**, on their home screen, lobby or scoreboard, and can remove it without a reason. Anyone else in it can use Report, then "I'm in this clip", which hides it straight away without an account. In the lobby's Settings, **Clips of you** stops others from posting any.
+- **The feed:** Top is this week's most upvoted, then the weeks before. New is by time. Clips play without sound until you tap the speaker.
+
+**The filter for bad stuff:**
+
+| What | How it's checked | What happens |
+|---|---|---|
+| The video | Google Cloud Vision looks at 4 random frames for nudity and sexual content | Clear goes up. Unsure waits for you. Bad is deleted |
+| Captions, comments, nicknames | A word list on the server, which also catches spaced out letters and links | Refused, with the reason |
+| What's already up | 3 reports hide it until you've looked | You approve or delete it |
+
+If Google's check can't be reached, the clip waits for you. The violence check isn't used, because the game's gun is in every clip.
+
+**Limits:** 10 clips a day, a comment every 10 seconds, one upvote per account and clip.
+
+**For you:** `#/review` lists what's waiting, with Approve, Delete and Ban, and has the switch that opens and closes the page. Closing it hides the page and stops posting within seconds. It doesn't delete anything.
+
+**What it costs:** 5 GB of storage, 100 GB of watching and 1,000 checked frames (about 250 posts) are free each month. A clip is 1 to 2 MB. After that, a post costs about half a cent. A budget alert only sends an email. It doesn't stop the spending, so if something goes wrong, close the page on `#/review`.
+
+**Where the numbers are:** `src/clips/api.ts` has the limits, `functions/src/words.ts` the words, and `src/screens/Legal.tsx` the rules and privacy pages. If you change the rules in a way people should agree to again, raise `RULES_VERSION`.
 
 ## The guns
 
@@ -197,6 +226,7 @@ Retro arcade, after [stakeupapp.com](https://stakeupapp.com/): pixel type (Press
 
 ```bash
 npm install
+npm install --prefix functions   # the clips page's server
 ```
 
 ### On phones (same Wi-Fi as this Mac)
@@ -210,7 +240,7 @@ Then on both phones open `https://<this Mac's Wi-Fi address>:4630` (for example 
 - **iPhone (Safari):** tap Show Details, then visit this website.
 - **Android (Chrome):** tap Advanced, then Proceed.
 
-Everything runs on this Mac: the game server is the Firebase emulator, so no internet is needed. It must be https because phones only allow the camera on secure pages.
+Everything runs on this Mac: the game server is the Firebase emulator, so no internet is needed. The clips page is open here, with a pretend Google account for every browser, and clips aren't checked for nudity. It must be https because phones only allow the camera on secure pages.
 
 ### On a laptop
 
@@ -222,15 +252,76 @@ Then open `http://localhost:4634`. Press the space bar to fire.
 
 ### Over the internet
 
-The game is hosted at **https://phone-laser-tag-vyck.web.app** (Firebase project `phone-laser-tag-vyck`). It has a real certificate, so there are no warnings, on any network. After changing code, update it with:
+The game is hosted at **https://phone-laser-tag-vyck.web.app** (Firebase project `phone-laser-tag-vyck`). It has a real certificate, so there are no warnings, on any network. To release a new version, run every check under Tests, then:
 
 ```bash
 npm run deploy
 ```
 
+**People who have the page open** when you release keep the version they loaded. Screens load from their own files, and those files are renamed in every release, so an old page can ask for one that's gone. It then reloads itself once, lands on the screen they tapped, and carries on with the new version. A match goes on where it was. The clip maker is loaded in the lobby, so a release during a match doesn't cost anyone their clips. If a file doesn't load for another reason, like no connection, there's a **Try again** button (`src/ui/Load.tsx`).
+
 `npm run deploy` builds with `.env.production.local` (the project's web config) and deploys the site, the database rules and the sign-in settings. Local play never reads that file, so it always stays on the emulators.
 
-The free plan allows 100 players connected at once and about 360 MB of site downloads a day. The AI runtime (14 MB) and model (7 MB) load from the jsDelivr CDN and Google's model storage, not from Firebase Hosting, so each new player uses Hosting for about 0.9 MB (the site plus two gun recordings).
+The free plan allows 100 players connected at once and about 360 MB of site downloads a day. The AI runtime (14 MB) and model (7 MB) load from the jsDelivr CDN and Google's model storage, not from Firebase Hosting, so each new player uses Hosting for about 0.6 MB (the site, the 3D gun, the clip maker and two gun recordings), or 0.8 MB on a phone older than iOS 26. That's room for about 450 new players a day.
+
+### Setting up the clips page
+
+Once, in this order. Everything before step 5 is in your own Google account.
+
+1. **Pay as you go.** In the [Firebase console](https://console.firebase.google.com/project/phone-laser-tag-vyck/overview), click Upgrade and pick Blaze. Set a budget alert, for example 5 dollars.
+2. **Google sign-in.** Authentication, Sign-in method, Add new provider, Google. Turn it on, pick a support email (people see it) and save.
+3. **Storage.** Storage, Get started, production mode, location `us-central1`.
+4. **The picture check.** Open [Cloud Vision API](https://console.cloud.google.com/apis/library/vision.googleapis.com?project=phone-laser-tag-vyck) and click Enable.
+5. **A contact address.** Put an email you're fine with everyone seeing in `contact` in `src/ui/brand.ts`, and read the rules and privacy pages (`src/screens/Legal.tsx`). They're a draft, not legal advice.
+6. **The server.** `npm install --prefix functions`, then `npm run deploy:clips`. If it asks how long to keep container images, press Enter for the default.
+7. **The website.** `npm run deploy`. Do this after step 6 even if you released the website before, or links to clips won't open.
+8. **Make yourself the owner.** Open `#/review` on the website, sign in with Google and copy the account id it shows. In the Firebase console, open Realtime Database, Data, and add `clips` / `admins` / your id with the value `true`.
+9. **Open it.** On `#/review`, tap Open.
+
+Then post a clip and look at it from another phone. If clips always wait for you on `#/review`, the picture check isn't working: look at `npx firebase functions:log --project prod`. (Without `--project prod`, Firebase commands use the test project.)
+
+`npm run deploy` releases the website and the database rules, and `npm run deploy:clips` the server. If you changed both, release the server first.
+
+## The iPhone app
+
+The app is the same game with the same players: someone in the app can play someone on the website. [Capacitor](https://capacitorjs.com) puts the build in a small iOS app (`ios/`). It needs iOS 16 or later.
+
+**What's different in the app** (`src/native.ts`):
+
+- The AI is inside it (about 41 MB in all), so nothing downloads before the first game.
+- iOS asks for the camera once, not on every visit.
+- Sharing a clip or a sticker goes straight to the iPhone's share sheet. Links and QR codes carry the website's address.
+- A swipe from the bottom edge has to be done twice to leave the game, so a thumb on Fire doesn't.
+- **Clips opens the website, and there's no Post button,** because Google doesn't let people sign in inside an app. Save the clip, or play on the website to post it. The app still tells you about a clip of you, and can remove it.
+
+**There's no Xcode on this Mac,** so GitHub builds it (`.github/workflows/ios.yml`). Every push to `main` that touches the app builds it and opens it in a simulated iPhone, with a picture of it on the run's page. A tag sends it to TestFlight.
+
+### Setting up TestFlight
+
+1. **The app's id.** [Identifiers](https://developer.apple.com/account/resources/identifiers/list), +, App IDs, App. Description `Laser Tag`, Bundle ID explicit: `com.hedmon1.lasertag`. Register.
+2. **The app.** [App Store Connect](https://appstoreconnect.apple.com/apps), +, New App. iOS, a name nobody else has, that Bundle ID, and any SKU, such as `lasertag`.
+3. **A key.** Users and Access, Integrations, App Store Connect API, Team Keys, +. Access has to be **Admin**: with less, Apple refuses to sign the app. Download the `.p8` file (it can only be downloaded once) and note the Key ID and the Issuer ID. Keep the file out of this folder.
+4. **Four secrets.** On GitHub: Settings, Secrets and variables, Actions, New repository secret.
+
+| Name | What |
+|---|---|
+| `APPLE_TEAM_ID` | 10 characters, under Membership details on developer.apple.com/account |
+| `ASC_KEY_ID` | The Key ID |
+| `ASC_ISSUER_ID` | The Issuer ID |
+| `ASC_KEY_P8` | Everything in the `.p8` file, with the BEGIN and END lines |
+
+5. **Send it.**
+
+```bash
+git tag ios-v0.1.0
+git push origin ios-v0.1.0
+```
+
+It takes GitHub and then Apple a while. When the build shows up in App Store Connect under TestFlight, make a group under Internal Testing, add yourself, and install it with the TestFlight app. People on your team need no review. For friends, use External Testing: the first build gets a short review by Apple. For the next version, use a higher number.
+
+The secrets can't leak through someone else's pull request: the workflow never runs on them.
+
+To build the app's files here: `npm run build:app`. `npm run icon` draws the icon.
 
 ## How to play
 
@@ -252,10 +343,13 @@ Each player picks a gun in the Armory before the game (see The guns). **Scope** 
 
 ```bash
 npm run typecheck
-npm test            # 468 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, captions that are true, names in challenge links, a duel's rounds, times and score, the generated rules file
-npm run test:rules  # 90 database rules tests on the emulator, with two separate signed-in players
+npm test            # 475 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, captions that are true, names in challenge links, a duel's rounds, times and score, the generated rules file
+npm run test:rules  # 98 database rules tests on the emulator, with two separate signed-in players
+npm run test:clips  # 42 tests of the clips page's server on the emulators, with real videos and a stand-in for Google's picture check
 npm run rules       # regenerates database.rules.json after a change to a gun, the flashbang or the grenade
-npm run test:e2e    # pairs of Chrome browsers with fake cameras play full games on the emulators (about a minute)
+npm run test:e2e    # pairs of Chrome browsers with fake cameras play full games on the emulators (about three minutes)
+npm run test:release # what a release does to someone with the page open, and whether the real AI runs in the release build
+npm run test:app    # the iPhone app's build in Chrome, with a stand-in for iOS on the other end
 npm run test:sounds # renders every sound and checks it (no emulators needed)
 ```
 
@@ -273,13 +367,27 @@ Another match checks the kill replays. Ann wins on her first kill: Bob still see
 
 In another they play a Quick Draw duel, first to 2. Nothing starts until both are ready, and both phones count ten steps. Ann fires before DRAW and loses round 1: both hear the buzzer and nobody hears the gun or the horn. Then both phones must have the server's time, sound the horn at the same moment, and agree on who won and how fast. Bob's miss doesn't end the round, and a second pull straight away does nothing. Ann wins the next two, the clip shows DRAW and her time, and Play again starts clean. Every one of its screens is checked at the six sizes too.
 
+In the "turn" match both cameras film the other player, and their picture is tall upright and wide sideways, like a phone's. Ann hits Bob both ways, and he has to be the same distance away. Bob takes her out sideways, holding the left Fire button. Her page reloads while she's down: she has to be back in the match, respawn on time and still see the score. Her camera stops, as when a phone is locked, and has to start again by itself. She turns her phone and takes him out, so the turn is in her clip, and nobody may look stretched on either side of it. Bob turns his phone with his thumb on the left Fire button, which upright doesn't have, and the gun has to stop when he lets go. They finish 1 to 1. Then both fire at the same moment in a Quick Draw: one of them wins, and both phones agree who.
+
 A third game checks the menus. It opens a challenge link and plays from it, tries a broken one, and reads the lobby's QR code off the screen with Chrome's own scanner: it has to be the join link. With the longest names allowed, every important button on Home, the join screen, the lobby, Settings, the Armory (all six guns) and the scoreboard must be fully visible without scrolling, uncovered, clear of the notch and at least 40 px in size. The match screen, Practice (all six guns) and the Range test are checked the same way, with every message showing: nothing may cover the crosshair, a button or the top bar. The gun is checked from the pixels it really paints: it has to be there, inside the bottom right quarter and off the crosshair. It does this at six sizes: a small and a normal iPhone upright and sideways with Safari's bars showing, one as a full-screen app, and a laptop. Screenshots go to `tests/e2e/out/screens`. In Practice it also holds both Fire buttons on the SMG and lets go of them one at a time, and checks how the gun moves: it drops out of view for the scope (and nothing is drawn), falls behind when the phone turns and catches up, and stays put with reduced motion. A stand-in for an iPhone's question about motion has to come on the Practice tap, before the camera's, and never again after a no. To run one game on its own: `E2E=screens npm run test:e2e` (or `main`, `headshots`, `clips`, `practice`).
+
+When those are done, the clips page is opened and one more match runs by itself. Ann wins and posts her clip: she's asked to sign in, and it goes up. Bob is told on his scoreboard, watches it, upvotes, has a comment with a link refused and a normal one accepted, and then removes the clip, which has to disappear from Ann's screen too. Then the feed with 20 clips: both orders, loading more, blocking someone, "I'm in this clip", the owner's review page, and closing the whole page. Every new screen is checked at the six sizes.
+
+Three matches run at a time. More than that and the browsers are too busy to keep up, so checks that time something fail. If one does, close what else is running, or play them one by one with `AT_ONCE=1 npm run test:e2e`.
+
+`test:release` builds the site twice, without the project's settings so it can't reach the real game, and serves it with the hosting settings from `firebase.json`. It swaps the second build in while a page from the first is open and taps Practice. It also checks that the browser never keeps an old page, that a missing file is "not found", and that the real AI loads and runs in the build.
+
+`test:clips` posts real videos to the real functions. It checks what's refused (someone else's kill, an old one, a second post, the wrong shape or length, a file that isn't a video), what the picture check does to a clip, the words, the limits, who may remove what, and that a hidden clip's old address stops working.
+
+`test:app` plays the app's build in Chrome with Capacitor's own bridge script. It checks that the AI runs without the internet, that links go to the website, that a clip reaches iOS as a real MP4, that the screen stays on during a match, and that the Xcode project has what Apple asks for. It can't show how the app feels on an iPhone.
 
 The real AI model was checked separately in Chrome. It loads, runs on the GPU at about 15 checks a second, and finds no one in an empty room. Whether it reliably finds real players can only be checked with real people (see below). The browser tests use a stand-in for the cut-out AI too. The real one was checked separately on ten openly licensed photos, near, as small as someone 14 m away, and blurred in dim light.
 
-The rules and E2E tests need Java (`brew install openjdk`). If `npm run phones` is already using the emulator ports, run the tests with `VITE_EMU_DB_PORT` / `VITE_EMU_AUTH_PORT` and a config on other ports.
+The rules, clips, app and E2E tests need Java (`brew install openjdk`) and share the same ports, so run them one after another. If `npm run phones` is already using the emulator ports, run the tests with `VITE_EMU_DB_PORT` / `VITE_EMU_AUTH_PORT` and a config on other ports.
 
 ## Playtest checklist (real phones)
+
+**Before a release, do at least these:** 5 (a full game), 14 (the 3D gun and heat), 16 (kill replays), 12 (turning the phone), 20 (Quick Draw) and 21 (a long session). They cover what no test on this Mac can: a phone's speed, its camera and its speaker. Before opening the clips page, do 22. Before inviting anyone to the app, do 23.
 
 1. **Practice, close:** a friend stands 3 m away. Fire at their chest, head, legs, and just beside them. Turn on Show boxes to see what counts.
 2. **Range test:** the friend walks away slowly. Note where the AI stops boxing them, at 1080p and at 4K, indoors and outdoors.
@@ -301,6 +409,9 @@ The rules and E2E tests need Java (`brew install openjdk`). If `npm run phones` 
 18. **Links:** scan the lobby's QR code with the other phone's camera, in a bright and a dark room. After a release, send a join link and a challenge link in the chats you use, and check the picture shows and the link still opens the right page.
 19. **Captions:** check the ones it offers were true, and that a long one of your own can be read on the clip.
 20. **Quick Draw:** play one outdoors in a clear space. Check that both horns sound together, that you can hear yours with your back turned, that DRAW feels fair on both phones, and that nobody loses a round by brushing Fire. To change the walk or the wait, edit `DUEL` in `src/game/duel.ts` (then `npm run rules`).
+21. **A long session:** play three matches in a row on both phones without reloading. Check the crosshair locks on as fast in the last one as in the first, clips are still made, and how warm the phones get and how much battery it takes. In the middle of one, lock the phone for ten seconds and unlock it, then reload the page. You should be back in the match both times.
+22. **The clips page:** on two phones, get a kill, post it and sign in with Google. Check the other phone is told and can remove it. Post another, send its link to a chat and check it shows the clip's picture. Look at the page on mobile data. Try it from a link opened inside Instagram or another app: it should say to open Safari or Chrome before signing in. Report a clip, and approve it on `#/review`.
+23. **The app:** the camera is asked for once and not on the next start, the AI starts, sounds play, and the screen stays on. Play a match against someone on the website. Share a clip and a sticker, and use Save Video and Save Image. Hold Fire near the bottom edge and check the game doesn't close. Turn the phone in a match.
 
 If moving shots miss too often, widen the lag window in `src/game/constants.ts`. If shots beside people count, lower `HIT_WIDTH` in `src/game/personHit.ts`. If headshots land on necks, lower `HEAD.top` there. If the grenade is too easy or too hard to escape, change `GRENADE.fuseMs` in `src/game/grenade.ts` (then `npm run rules`).
 
@@ -346,6 +457,7 @@ src/
   detect/cutter.ts          the cut-out AI: its download, and its stand-in for tests
   ui/Clips.tsx              the clip on the scoreboard, Your kills, the sticker, the captions, and Share or Save
   ui/brand.ts               the game's name and address, for the page, link previews, clips and stickers
+  ui/Load.tsx               loading a screen: a new release while the page is open, and Try again
   ui/router.ts              the pages after the #, and making the join and challenge links
   ui/LinkButton.tsx         sends a link: the share sheet, or a copy
   ui/Qr.tsx                 a QR code
@@ -359,11 +471,28 @@ src/
   ui/GunPreview.tsx         a gun side-on, for the Armory, home screen and lobby
   ui/Arcade.tsx             the home screen's cabinet art: the demo match and the control deck
   ui/theme.css              the arcade look: colours, pixel fonts, panels, HUD, CRT scanlines
-  screens/                  Home, Challenge, Armory, Lobby, Live, Scoreboard, Practice, RangeTest
+  clips/api.ts              what the clips page and its server agree on: requests, limits, the order of the list
+  clips/server.ts           asking the server, uploading, and whether the page is open
+  clips/account.ts          the Google account, beside the game's own sign-in
+  clips/feed.ts             the list, comments, your upvotes, clips of you, and who you blocked
+  clips/text.ts             "3 h", "1.2k", and browsers where Google doesn't sign anyone in (pure, unit tested)
+  ui/PostSheet.tsx          the Post button and what it opens
+  ui/AccountSheet.tsx       signing in, the nickname, and deleting the account
+  ui/Starring.tsx           "Annie posted a clip of you"
+  native.ts                 what's different in the iPhone app
+  screens/                  Home, Challenge, Armory, Lobby, Live, Scoreboard, Practice, RangeTest, ClipsPage, Review, Legal
+functions/src/              the clips page's server: index.ts (the three functions), post.ts (a new clip), video.ts (checks and shrinks it),
+                            look.ts (Google's picture check), words.ts, limits.ts, people.ts, actions.ts (everything else), share.ts (a clip's link)
+storage.rules               the clips' files: anyone with the address can read one, and only the server writes
+ios/                        the Xcode project. capacitor.config.json and `npx cap sync` fill it in
+.github/workflows/ios.yml   builds the app, and sends it to TestFlight
 public/sounds/guns/         one MP3 per gun (built by scripts/build-gun-sounds.mjs)
 scripts/build-rules.mjs     writes database.rules.json from named pieces and the game's numbers (npm run rules)
+scripts/build-app.mjs       builds the game for the app, with the AI inside (npm run build:app)
+scripts/build-icon.mjs      draws the app's icon and launch picture (npm run icon)
+scripts/open-clips.mjs      opens the clips page on the emulators (npm run phones and laptop do it)
 scripts/build-preview.mjs   draws public/preview.png, with scripts/preview.ts (npm run preview-image)
-tests/unit  tests/rules  tests/e2e  tests/sound
+tests/unit  tests/rules  tests/clips  tests/e2e  tests/app  tests/sound  tests/release
 ```
 
 The earlier version that identified players by printed codes is saved in `../laser-tag-codes-version.zip`.
@@ -378,6 +507,7 @@ The earlier version that identified players by printed codes is saved in `../las
 - Kill replays need iOS 16.4 or later, or a recent Chrome. Otherwise you get the photo.
 - First visit downloads about 21 MB of AI (runtime and model), cached after that. The lobby starts loading it early. Your first sticker downloads 16 MB more.
 - If someone stands right behind or beside your friend, part of them can end up in the sticker.
+- Kill replays live in the page. Reloading it loses the ones you haven't saved, but not the match.
+- The clips page's picture check looks at 4 frames, so something bad can still get through. Reports are there for that.
+- In the iPhone app you can't post clips, and a shared link opens the website, not the app.
 - If the host leaves mid-game, the game still ends on time, but only the host can start another round.
-# lasertag
-# lasertag

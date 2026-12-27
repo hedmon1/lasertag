@@ -1,0 +1,16 @@
+{
+  "appId": "com.hedmon1.lasertag",
+  "appName": "Laser Tag",
+  "webDir": "dist-app",
+  "backgroundColor": "#0b0a1f",
+  "ios": {
+    "contentInset": "never",
+    "allowsLinkPreview": false,
+    "scrollEnabled": true
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
+}

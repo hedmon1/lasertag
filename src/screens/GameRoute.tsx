@@ -104,38 +104,46 @@ function JoinPanel({ code, g }: { code: string; g: GameView }) {
   const count = useMemo(() => Object.keys(g.players).length, [g.players]);
   return (
     <main className="page fit join">
-      <div className="bar">
-        <div className="brand">Game {code}</div>
-        <button className="btn btn-quiet btn-small" onClick={() => go('')}><X />Cancel</button>
+      <div className="col">
+        <div className="bar">
+          <div className="brand">Game {code}</div>
+          <button className="btn btn-quiet btn-small" onClick={() => go('')}><X />Cancel</button>
+        </div>
+        <h1>Join this game</h1>
+        {count > 0 && <p className="muted">{count} already in.</p>}
       </div>
-      <h1>Join this game</h1>
-      {count > 0 && <p className="muted">{count} already in.</p>}
-      <label>
-        <span className="label">Your name</span>
-        <input className="input" value={name} maxLength={16} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <button
-        className="btn btn-primary btn-block"
-        disabled={!g.uid || !name.trim() || busy}
-        onClick={async () => {
-          askForMotion();
-          setBusy(true);
-          setError(null);
-          save('name', name.trim());
-          try {
-            await joinGame(code, g.uid!, name, savedGun());
-            g.refresh();
-          } catch (e) {
-            setError((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <LogIn />
-        {busy ? 'Joining…' : 'Join'}
-      </button>
-      {error && <div className="error">{error}</div>}
+
+      <div className="col">
+        <label>
+          <span className="label">
+            Your name
+            {!name.trim() && <span className="label-hint">Enter it to play</span>}
+          </span>
+          <input className="input" value={name} maxLength={16} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <button
+          className="btn btn-primary btn-block"
+          disabled={!g.uid || !name.trim() || busy}
+          onClick={async () => {
+            askForMotion();
+            setBusy(true);
+            setError(null);
+            save('name', name.trim());
+            try {
+              await joinGame(code, g.uid!, name, savedGun());
+              g.refresh();
+            } catch (e) {
+              setError((e as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <LogIn />
+          {busy ? 'Joining…' : 'Join'}
+        </button>
+        {error && <div className="error">{error}</div>}
+      </div>
     </main>
   );
 }

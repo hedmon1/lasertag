@@ -1,4 +1,5 @@
 // Rear camera access, resolution choice, zoom, and keeping the screen awake.
+import { IN_APP, keepScreenOn } from '../native.ts';
 
 export type Quality = '1080p' | '4k';
 
@@ -102,6 +103,7 @@ export async function openCamera(video: HTMLVideoElement, quality: Quality = sav
 
 /** Keeps the screen on during a game. Re-acquires after the tab comes back. */
 export function keepAwake(): () => void {
+  if (IN_APP) return keepScreenOn();
   let lock: { release(): Promise<void> } | null = null;
   let stopped = false;
   const acquire = async () => {

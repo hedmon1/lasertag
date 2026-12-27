@@ -15,3 +15,5 @@ interface ImportMetaEnv {
 
 /** Installed @mediapipe/tasks-vision version, injected by vite.config.ts. */
 declare const __MEDIAPIPE_VERSION__: string;
+/** True in the iPhone app's build (npm run build:app). */
+declare const __APP__: boolean;

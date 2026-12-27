@@ -244,6 +244,24 @@
             }
           }
         },
+        "kills": {
+          "$id": {
+            ".write": "auth != null && !data.exists() && newData.child('by').val() == auth.uid",
+            ".validate": "newData.hasChildren(['by', 'target', 'at']) && !root.child('games').child($code).child('shots').child($id).exists() && newData.parent().parent().child('shots').child($id).child('by').val() == auth.uid && newData.parent().parent().child('shots').child($id).child('kill').val() == true && newData.parent().parent().child('shots').child($id).child('target').val() == newData.child('target').val()",
+            "by": {
+              ".validate": "newData.isString()"
+            },
+            "target": {
+              ".validate": "newData.isString()"
+            },
+            "at": {
+              ".validate": "newData.val() == now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
         "killcams": {
           ".write": "auth != null && root.child('games').child($code).child('meta').child('host').val() == auth.uid && !newData.exists() && root.child('games').child($code).child('meta').child('state').val() != 'live'",
           "$id": {
@@ -264,6 +282,62 @@
             }
           }
         }
+      }
+    },
+    "clips": {
+      "open": {
+        ".read": true
+      },
+      "admins": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid"
+        }
+      },
+      "public": {
+        ".read": "(root.child('clips').child('open').val() == true || (auth != null && root.child('clips').child('admins').child(auth.uid).val() == true)) && (query.limitToLast <= 30 || query.limitToFirst <= 30)",
+        ".indexOn": [
+          "rank",
+          "at"
+        ],
+        "$id": {
+          ".read": "root.child('clips').child('open').val() == true || (auth != null && root.child('clips').child('admins').child(auth.uid).val() == true)"
+        }
+      },
+      "comments": {
+        "$id": {
+          ".read": "root.child('clips').child('open').val() == true || (auth != null && root.child('clips').child('admins').child(auth.uid).val() == true)"
+        }
+      },
+      "people": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid"
+        }
+      },
+      "votes": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid"
+        }
+      },
+      "starring": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          "$id": {
+            "seen": {
+              ".write": "auth != null && auth.uid == $uid && data.parent().exists()",
+              ".validate": "newData.val() == true"
+            }
+          }
+        }
+      },
+      "optOut": {
+        "$uid": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.uid == $uid",
+          ".validate": "newData.val() == true"
+        }
+      },
+      "review": {
+        ".read": "(auth != null && root.child('clips').child('admins').child(auth.uid).val() == true)"
       }
     }
   }

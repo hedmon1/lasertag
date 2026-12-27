@@ -5,6 +5,8 @@ export const BRAND = {
   /** Two words: the second one is in lime. */
   name: ['Laser', 'Tag'] as const,
   address: 'phone-laser-tag-vyck.web.app',
+  /** Shown on the rules and privacy pages, for reports and questions. Everyone can see it. '' leaves it out. */
+  contact: '',
   about: 'Laser tag with your phone cameras. 2 players, nothing to install.',
 };
 

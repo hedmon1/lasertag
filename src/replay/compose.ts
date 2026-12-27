@@ -51,13 +51,18 @@ const withLimit = <T>(work: Promise<T>, ms: number, what: string): Promise<T> =>
   return Promise.race([work, new Promise<never>((_, no) => (timer = window.setTimeout(() => no(new Error(`${what} is stuck`)), ms)))]).finally(() => clearTimeout(timer));
 };
 
+/** Phones before iOS 26 can't make AAC sound themselves. */
+export async function loadEncoder() {
+  if (!(await canEncodeAudio('aac'))) (await import('@mediabunny/aac-encoder')).registerAacEncoder();
+}
+
 export async function compose(kill: Kill & { footage: Footage }, o: ComposeOptions): Promise<File> {
   const { chunks } = kill.footage;
   const tl = timelineFor(kill.at, chunks[0].at, chunks.at(-1)!.at);
   if (!tl) throw new Error('Too little was recorded');
   await loadFonts();
   const sound = await clipSound(kill, tl);
-  if (!(await canEncodeAudio('aac'))) (await import('@mediabunny/aac-encoder')).registerAacEncoder();
+  await loadEncoder();
   o.signal.throwIfAborted();
 
   const canvas = document.createElement('canvas');

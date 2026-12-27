@@ -17,13 +17,18 @@
 //
 //   In another, they play a Quick Draw duel (duel.mjs).
 //
+//   In another, both film each other, turn their phones mid-match, and one reloads (turn.mjs).
+//
+//   When those are done, and with the clips page open: Ann posts her clip, and Bob finds out, watches
+//   it, comments and removes it (feed.mjs). It runs alone, because the open page changes the menus.
+//
 //   In a third game, every menu and the match screen are checked at six screen sizes, and in a
 //   fourth, Practice and the Range test, with both Fire buttons and how the gun moves (screens.mjs).
 //
-// The games share nothing, so they run at the same time; each prints its own report. To run only
-// some of them: E2E=screens npm run test:e2e (or main, headshots, clips, duel, practice; commas for several).
+// The games share nothing, so three run at a time (AT_ONCE); each prints its own report. To run only
+// some of them: E2E=screens npm run test:e2e (or main, headshots, clips, duel, turn, practice, feed; commas for several).
 //
-// Run with `npm run test:e2e` (starts the Auth and Database emulators around this script).
+// Run with `npm run test:e2e` (starts the emulators around this script).
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -33,6 +38,8 @@ import { chromium } from 'playwright-core';
 import { makeVideo } from './make-video.mjs';
 import { clipMatch, saveSticker } from './clips.mjs';
 import { duelMatch } from './duel.mjs';
+import { turnMatch } from './turn.mjs';
+import { feedMatch } from './feed.mjs';
 import { gunInView, misfits, practiceMatch, screensMatch, scoreboardParts } from './screens.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -44,6 +51,9 @@ const BASE = `http://127.0.0.1:${PORT}`;
 // Dev builds only: treat the magenta stand-in as a person.
 const APP = `${BASE}/?testdetector=1`;
 const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+/** Matches played at the same time. Each is two browsers, and more than this makes them all late. */
+const AT_ONCE = Number(process.env.AT_ONCE ?? 3);
 
 let failures = 0;
 /** The lines of the match being played; printed together when it ends. */
@@ -59,7 +69,7 @@ function check(cond, msg) {
 }
 
 async function startVite() {
-  const vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
+  const vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'], {
     cwd: root,
     env: { ...process.env, LT_HTTP: '1', LT_PORT: String(PORT) },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -99,7 +109,7 @@ async function player(name, videoFile) {
   const mine = report.getStore();
   const lines = (line) => (mine ? mine.push(line) : console.log(line));
   page.on('pageerror', (e) => lines(`  [${name} page error] ${e.message}`));
-  page.on('console', (m) => m.type() === 'error' && !/mediapipe|pose_landmarker|wasm/i.test(m.text()) && lines(`  [${name} console] ${m.text()}`));
+  page.on('console', (m) => m.type() === 'error' && !/mediapipe|pose_landmarker|wasm|status of 400/i.test(m.text()) && lines(`  [${name} console] ${m.text()}`));
   return { browser, context, page };
 }
 
@@ -226,9 +236,19 @@ async function main() {
       ['screens', emptyVideo, emptyVideo, (A, B) => screensMatch(A, B, { app: APP, check, say })],
       ['clips', personVideo, emptyVideo, (A, B) => clipMatch(A, B, { app: APP, check, say, startMatch })],
       ['duel', personVideo, emptyVideo, (A, B) => duelMatch(A, B, { app: APP, check, say, out })],
+      ['turn', emptyVideo, emptyVideo, (A, B, phones) => turnMatch(A, B, { app: APP, check, say, out, startMatch, pickGun, saveSticker, phones })],
       ['practice', personVideo, emptyVideo, (A, B) => practiceMatch(A, B, { app: APP, check, say })],
     ];
-    await Promise.all(games.filter(([name]) => !only || only.includes(name)).map((m) => match(...m)));
+    const left = games.filter(([name]) => !only || only.includes(name));
+    const table = async () => {
+      for (let next; (next = left.shift()); ) {
+        const from = Date.now();
+        await match(...next);
+        console.log(`  (${next[0]}: ${Math.round((Date.now() - from) / 1000)} s)\n`);
+      }
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, table));
+    if (!only || only.includes('feed')) await match('feed', personVideo, emptyVideo, (A, B) => feedMatch(A, B, { app: APP, check, say, out, startMatch }));
   } finally {
     vite.kill();
   }

@@ -100,7 +100,9 @@ export function factsOf(k: KillMoment): CaptionFacts {
   };
 }
 
-/** Your own words, fit to print: one line, no control or direction marks, not too long. */
-export function cleanCaption(text: string): string {
-  return [...text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === '\u200d' ? c : ' ')).replace(/\s+/g, ' ').trim()].slice(0, CAPTION_MAX).join('').trim();
+/** Someone's own words, fit to print: one line, no control or direction marks, not too long. */
+export function cleanLine(text: string, max: number): string {
+  return [...text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === '\u200d' ? c : ' ')).replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim();
 }
+
+export const cleanCaption = (text: string): string => cleanLine(text, CAPTION_MAX);

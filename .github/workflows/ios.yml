@@ -1,0 +1,141 @@
+# The iPhone app.
+#
+#   Check:    every push to main that touches the app. Builds it, opens it in a simulated iPhone and
+#             keeps a picture of it (on the run's page, under Artifacts).
+#   Release:  a tag such as ios-v0.1.0, or "Run workflow" on the Actions page. Builds, signs and
+#             uploads it to TestFlight. README.md says which 4 secrets it needs.
+#
+# There is no pull_request trigger, on purpose: this repository is public, and nobody else's code
+# should ever run next to the secrets.
+name: iPhone app
+
+on:
+  push:
+    branches: [main]
+    tags: ['ios-v*']
+    paths:
+      - '.github/workflows/ios.yml'
+      - 'capacitor.config.json'
+      - 'index.html'
+      - 'ios/**'
+      - 'package-lock.json'
+      - 'public/**'
+      - 'scripts/**'
+      - 'src/**'
+      - 'vite.config.ts'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, such as 0.1.0'
+        required: true
+        default: '0.1.0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PROJECT: ios/App/App.xcodeproj
+
+jobs:
+  check:
+    name: Build and open it
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Without the real project in it, so opening it here doesn't make players in the real game.
+      - run: npm run build:app -- --offline
+      - run: npx cap sync ios
+      - name: Build for the simulator
+        run: |
+          xcodebuild build -project "$PROJECT" -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Open it and take a picture
+        run: |
+          phone=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone [0-9]"))] | last | .udid')
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone"
+          xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$phone" com.hedmon1.lasertag
+          sleep 20
+          xcrun simctl io "$phone" screenshot app.png
+          # It's still running, so it didn't crash on the way.
+          xcrun simctl spawn "$phone" launchctl list | grep com.hedmon1.lasertag
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: the-app
+          path: app.png
+          if-no-files-found: ignore
+
+  release:
+    name: Send it to TestFlight
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Read the version and look for the secrets
+        env:
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          version="${VERSION#ios-v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::The version has to look like 0.1.0, and the tag like ios-v0.1.0"
+            exit 1
+          fi
+          for name in TEAM KEY_ID ISSUER KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::A secret is missing. README.md lists all 4: APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8"
+              exit 1
+            fi
+          done
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          # Goes up with every try, which App Store Connect insists on.
+          echo "BUILD=$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Takes the project's settings from the website, then puts the build in the Xcode project.
+      - run: npm run build:app
+      # Signed in the next step. Signing here would need an iPhone registered with Apple first.
+      - name: Archive
+        run: |
+          xcodebuild archive -project "$PROJECT" -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Sign and upload
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
+          cp ios/ExportOptions.plist "$RUNNER_TEMP/ExportOptions.plist"
+          plutil -replace teamID -string "$TEAM" "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+          echo "Uploaded $VERSION ($BUILD). It's in TestFlight once Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
+      - name: Delete the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key.p8"

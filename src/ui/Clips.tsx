@@ -6,24 +6,19 @@ import { Check, Clapperboard, Download, Pencil, Play, RotateCcw, Share, Sticker,
 import { CAPTION_MAX, cleanCaption } from '../game/captions.ts';
 import { clips, useClips, type Clip, type Made } from '../replay/clips.ts';
 import { killLine } from '../replay/kill.ts';
+import { useClipsOpen } from '../clips/server.ts';
+import { IN_APP, shareFile } from '../native.ts';
 import { LinkButton } from './LinkButton.tsx';
+import { PostButton, PostSheet } from './PostSheet.tsx';
 import { challengeLink } from './router.ts';
 import { Sheet } from './Sheet.tsx';
 
 /** Phones have a share sheet, with Save Video and Save Image in it. A laptop just downloads the file. */
-const canShare = (file: File) => !!navigator.canShare?.({ files: [file] });
+const canShare = (file: File) => IN_APP || !!navigator.canShare?.({ files: [file] });
 
 function Give({ made: { file, url } }: { made: Made }) {
   if (!canShare(file)) return <a className="btn btn-cyan" href={url} download={file.name}><Download />Save</a>;
-  return (
-    <button
-      className="btn btn-cyan"
-      // Closing the share sheet counts as an error. It isn't one.
-      onClick={() => void navigator.share({ files: [file] }).catch(() => {})}
-    >
-      <Share />Share
-    </button>
-  );
+  return <button className="btn btn-cyan" onClick={() => void shareFile(file)}><Share />Share</button>;
 }
 
 function ShareButton({ clip }: { clip: Clip }) {
@@ -78,6 +73,9 @@ export function ClipCard({ round, finalId, fallback }: { round: string; finalId:
   const [open, setOpen] = useState<string | null>(null);
   const [sticker, setSticker] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [posting, setPosting] = useState<string | null>(null);
+  // Posting needs an account, and Google doesn't let people sign in inside an app.
+  const canPost = useClipsOpen() && !IN_APP;
   const mine = all.filter((c) => c.kill.round === round);
   const main = mine.find((c) => c.kill.id === finalId) ?? mine[0];
   const mainId = main?.kill.id;
@@ -92,7 +90,7 @@ export function ClipCard({ round, finalId, fallback }: { round: string; finalId:
   useEffect(() => () => clips.pause(), []);
 
   if (!main) return fallback;
-  const stuck = all.find((c) => c.kill.id === sticker), edited = all.find((c) => c.kill.id === editing);
+  const stuck = all.find((c) => c.kill.id === sticker), edited = all.find((c) => c.kill.id === editing), sent = all.find((c) => c.kill.id === posting);
   return (
     <section className="clip-card" data-testid="clip">
       {main.state === 'none' ? (
@@ -107,18 +105,20 @@ export function ClipCard({ round, finalId, fallback }: { round: string; finalId:
         <h2>{main.final ? 'Final kill' : 'Your last kill'}</h2>
         <About clip={main} />
         <ShareButton clip={main} />
-        <StickerButton clip={main} open={setSticker} />
+        {/* One of the two, or it wouldn't fit a small phone. The list has both. */}
+        {canPost && main.state !== 'none' ? <PostButton clip={main} open={setPosting} /> : <StickerButton clip={main} open={setSticker} />}
         {/* A video opens the list when it's tapped. A photo doesn't. */}
         {(all.length > 1 || main.state === 'none') && <button className="btn" onClick={() => setOpen(mainId!)}><Clapperboard />Kills ({all.length})</button>}
       </div>
-      {open && <KillsSheet all={all} open={open} pick={setOpen} sticker={setSticker} caption={setEditing} covered={!!stuck || !!edited} onClose={() => setOpen(null)} />}
+      {open && <KillsSheet all={all} open={open} pick={setOpen} sticker={setSticker} caption={setEditing} post={canPost ? setPosting : null} covered={!!stuck || !!edited || !!sent} onClose={() => setOpen(null)} />}
       {stuck && <StickerSheet key={`sticker ${sticker}`} clip={stuck} caption={setEditing} onClose={() => setSticker(null)} />}
+      {sent && <PostSheet key={`post ${posting}`} clip={sent} caption={setEditing} onClose={() => setPosting(null)} />}
       {edited && <CaptionSheet key={`caption ${editing}`} clip={edited} onClose={() => setEditing(null)} />}
     </section>
   );
 }
 
-function KillsSheet({ all, open, pick, sticker, caption, covered, onClose }: { all: Clip[]; open: string; pick: (id: string) => void; sticker: (id: string) => void; caption: (id: string) => void; covered: boolean; onClose: () => void }) {
+function KillsSheet({ all, open, pick, sticker, caption, post, covered, onClose }: { post: ((id: string) => void) | null; all: Clip[]; open: string; pick: (id: string) => void; sticker: (id: string) => void; caption: (id: string) => void; covered: boolean; onClose: () => void }) {
   const clip = all.find((c) => c.kill.id === open) ?? all[0];
   const view = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -138,6 +138,7 @@ function KillsSheet({ all, open, pick, sticker, caption, covered, onClose }: { a
         </div>
         <div className="clip-actions">
           <ShareButton clip={clip} />
+          {post && <PostButton clip={clip} open={post} />}
           <StickerButton clip={clip} open={sticker} />
           <CaptionButton clip={clip} open={caption} />
           <LinkButton url={challengeLink(clip.kill.by)} text={`${clip.kill.by} wants a match`} icon={<Swords />}>Challenge</LinkButton>
@@ -175,7 +176,7 @@ function StickerSheet({ clip, caption, onClose }: { clip: Clip; caption: (id: st
             <>
               <p>Cutting out {kill.target}</p>
               <Bar done={s.progress} label="Getting the cut-out AI" />
-              <p className="small muted">The first one downloads 16 MB.</p>
+              {!IN_APP && <p className="small muted">The first one downloads 16 MB.</p>}
             </>
           )}
         </div>
