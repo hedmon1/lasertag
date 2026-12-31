@@ -30,8 +30,10 @@ export const UPLOAD = {
 // ---------- the list ----------
 
 const DAY = 24 * 3600_000;
-/** Above any number of upvotes, so this week's clips always come before last week's. */
-const WEEK_WORTH = 1_000_000;
+/** Above any number of upvotes, so this week's clips always come before last week's, and today's before yesterday's. */
+const ABOVE_VOTES = 1_000_000;
+/** A day of clips starts at 10:00 UTC, when it's night in North America: an evening of games stays together. */
+const DAY_STARTS = 10 * 3600_000;
 
 /** Weeks start on Monday, UTC. The first Monday of 1970 was the 5th. */
 export function weekOf(at: number): number {
@@ -40,7 +42,16 @@ export function weekOf(at: number): number {
 
 /** One number to sort by: the newest week first, and in it the most upvotes. */
 export function rankOf(at: number, votes: number): number {
-  return weekOf(at) * WEEK_WORTH + votes;
+  return weekOf(at) * ABOVE_VOTES + votes;
+}
+
+export function dayOf(at: number): number {
+  return Math.floor((at - DAY_STARTS) / DAY);
+}
+
+/** The same for the top clips of the day, on the home page. */
+export function dayRankOf(at: number, votes: number): number {
+  return dayOf(at) * ABOVE_VOTES + votes;
 }
 
 // ---------- in the database ----------
@@ -56,7 +67,9 @@ export interface ClipCard {
   secs: number;
   votes: number;
   comments: number;
+  /** What the week's list and the day's are sorted by. */
   rank: number;
+  day: number;
   /** Its files in Storage: clips/{file}.mp4, .jpg and -wide.jpg. A new one each time it's hidden, so old links stop working. */
   file: string;
 }

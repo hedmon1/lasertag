@@ -156,7 +156,7 @@ export async function turnMatch(A, B, { app, check, say, out, startMatch, pickGu
   for (const [name, page] of [['ann', A], ['bob', B]]) {
     await page.getByTestId('clip-video').first().click();
     await page.locator('dialog video').waitFor({ timeout: 5000 });
-    const [saved] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), page.locator('dialog').getByRole('link', { name: 'Save' }).click()]);
+    const [saved] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), page.locator('dialog').getByRole('link', { name: 'Download' }).click()]);
     await saved.saveAs((files[name] = join(out, `turn-${name}.mp4`)));
     await button(page, 'Close').click();
   }

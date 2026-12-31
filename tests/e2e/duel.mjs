@@ -70,7 +70,7 @@ export async function duelMatch(A, B, { app, check, say, out }) {
   const early = [await oneLine(cover(A).locator('.duel-words')), await oneLine(cover(B).locator('.duel-words'))];
   check(/M+ wins round 1 You fired before DRAW/i.test(early[0]) && /You win round 1 Ann fired before DRAW/i.test(early[1]), `Firing before DRAW gives Bob the round ("${early[1].slice(0, 46)}")`);
   check((await heard(A, 'foul')) === 1 && (await heard(B, 'foul')) === 1 && (await heard(A, 'gunshot:blip')) === 0 && (await heard(A, 'horn')) === 0, 'Both hear the buzzer, the gun stays quiet and the horn never sounds');
-  await fits(A, 'duel-foul', { Ready: button(A, 'Ready'), 'the score*': A.getByTestId('duel-score'), 'the words*': cover(A).locator('.title') });
+  await fits(A, 'duel-foul', { Ready: button(A, 'Ready'), 'the score*': A.getByTestId('versus'), 'the words*': cover(A).locator('.title') });
 
   /** Both ready, the walk and the wait, up to DRAW on both phones. */
   const toDraw = async () => {
@@ -106,8 +106,8 @@ export async function duelMatch(A, B, { app, check, say, out }) {
   check(await seen(cover(B).locator('.killcam')), 'Bob sees the shot that got him');
   await B.waitForTimeout(3500);
   check(await cover(B).locator('.killcam').isVisible(), "It's still there once he's back up");
-  await fits(B, 'duel-lost', { Ready: button(B, 'Ready'), 'the photo*': cover(B).locator('.killcam'), 'the score*': B.getByTestId('duel-score') });
-  await fits(A, 'duel-won', { Ready: button(A, 'Ready'), 'the time*': cover(A).locator('.duel-how'), 'the score*': A.getByTestId('duel-score') });
+  await fits(B, 'duel-lost', { Ready: button(B, 'Ready'), 'the photo*': cover(B).locator('.killcam'), 'the score*': B.getByTestId('versus') });
+  await fits(A, 'duel-won', { Ready: button(A, 'Ready'), 'the time*': cover(A).locator('.duel-how'), 'the score*': A.getByTestId('versus') });
 
   say('Round 3: Ann hits again and wins');
   await toDraw();
@@ -124,7 +124,7 @@ export async function duelMatch(A, B, { app, check, say, out }) {
   await A.evaluate(() => { navigator.canShare = undefined; });
   await A.getByTestId('clip-video').click();
   await A.locator('dialog video').waitFor({ timeout: 5000 });
-  const [saved] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('dialog').getByRole('link', { name: 'Save' }).click()]);
+  const [saved] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('dialog').getByRole('link', { name: 'Download' }).click()]);
   await saved.saveAs(join(out, 'duel.mp4'));
   // Bob fired once in round 2 and not at all in round 3.
   const captions = async () => {

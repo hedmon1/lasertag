@@ -1,6 +1,6 @@
 // The list of clips, a few at a time, and what this phone keeps about it.
 import { endBefore, get, limitToLast, onValue, orderByChild, query, ref } from 'firebase/database';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { clipsConnection, database } from '../net/firebase.ts';
 import { useUid } from '../net/useGame.ts';
 import { load, save } from '../ui/storage.ts';
@@ -12,9 +12,10 @@ export interface FeedClip extends ClipCard {
 }
 
 const PAGE = 8;
+const SORT = { top: 'rank', new: 'at', day: 'day' } as const;
 
-async function loadPage(tab: Tab, after?: FeedClip): Promise<FeedClip[]> {
-  const by = tab === 'top' ? 'rank' : 'at';
+async function loadPage(tab: keyof typeof SORT, after?: FeedClip): Promise<FeedClip[]> {
+  const by = SORT[tab];
   const s = await get(query(ref(clipsConnection().db, 'clips/public'), orderByChild(by), ...(after ? [endBefore(after[by], after.id)] : []), limitToLast(PAGE)));
   const list: FeedClip[] = [];
   s.forEach((c) => void list.unshift({ id: c.key!, ...(c.val() as ClipCard) }));
@@ -70,6 +71,19 @@ export function useFeed(tab: Tab, first: string | undefined): Feed {
 
   const drop = useCallback((test: (c: FeedClip) => boolean) => setS((x) => ({ ...x, clips: x.clips.filter((c) => !test(c)) })), []);
   return { ...s, more, drop };
+}
+
+/** The clips with the most upvotes today, or on the last day that had any. Null until they're here. */
+export function useTopClips(on: boolean, n: number): FeedClip[] | null {
+  const [list, setList] = useState<FeedClip[] | null>(null);
+  const blocked = useBlocked();
+  useEffect(() => {
+    if (!on) return setList(null);
+    let gone = false;
+    loadPage('day').then((page) => !gone && setList(page), () => !gone && setList([]));
+    return () => void (gone = true);
+  }, [on]);
+  return useMemo(() => list && list.filter((c) => !(c.by in blocked)).slice(0, n), [list, blocked, n]);
 }
 
 /** Follows one clip's numbers while it's on screen. Null once it's gone. */

@@ -8,6 +8,7 @@ import type { GameView } from '../net/useGame.ts';
 import { DUEL, currentRound, drawTime, resultsOf, stageAt, type DuelRound, type RoundResult } from '../game/duel.ts';
 import { HP, type Gun } from '../game/guns.ts';
 import { isDuel } from '../game/rules.ts';
+import { Versus } from './hud.tsx';
 import { buzz, sfx, unlockAudio } from './sound.ts';
 
 /** Any gun in a duel: one shot per pull, then a short wait, and it never runs out. */
@@ -126,12 +127,14 @@ export function DuelCall({ duel }: { duel: Duel }) {
 }
 
 /** Over the camera between rounds, and during the walk. */
-export function DuelCover({ duel, g, opponentId, photo, canPlay, wait, onMenu, code }: {
+export function DuelCover({ duel, g, opponentId, photo, replay, canPlay, wait, onMenu, code }: {
   duel: Duel;
   g: GameView;
   opponentId: string | null;
   /** The shot that got you, once it's here. */
   photo: string | null;
+  /** The replay of yours, if you got them. */
+  replay: ReactNode;
   /** The camera and the AI are running. Until then, `wait` says what is missing. */
   canPlay: boolean;
   wait: ReactNode;
@@ -158,11 +161,13 @@ export function DuelCover({ duel, g, opponentId, photo, canPlay, wait, onMenu, c
     );
   }
 
-  const shot = last?.shot;
+  const shot = last?.shot, wins = (id: string | null) => duel.results.filter((r) => r.winner === id).length;
+  // Whoever won it sees the replay, the other the photo.
+  const picture = !shot ? null : won ? replay : photo && <img className="killcam" src={photo} alt="The shot that got you" />;
   return (
-    <div className={`cover duel${last && !won ? ' down' : ''}${last && won && !last.foul ? ' late' : ''}${photo && shot && !won ? ' with-photo' : ''}`} data-testid="duel-ready">
+    <div className={`cover duel${last && !won ? ' down' : ''}${last && won && !last.foul ? ' late' : ''}${picture ? ' with-photo' : ''}`} data-testid="duel-ready">
       {menu}
-      {photo && shot && !won && <img className="killcam" src={photo} alt="The shot that got you" />}
+      {picture}
       <div className="duel-words">
         {last ? (
           <>
@@ -172,7 +177,7 @@ export function DuelCover({ duel, g, opponentId, photo, canPlay, wait, onMenu, c
                 ? won ? `${them} fired before DRAW` : 'You fired before DRAW'
                 : <>{shot!.draw !== undefined && <b className="num">{drawTime(shot!.draw)}</b>} after DRAW{shot!.dist > 0 ? `, ${Math.max(1, Math.round(shot!.dist))}\u00a0m` : ''}</>}
             </div>
-            <DuelScore duel={duel} uid={uid} opponentId={opponentId} them={them} />
+            <Versus mine={wins(uid)} theirs={wins(opponentId)} them={them} />
           </>
         ) : (
           <div className="title">Quick Draw</div>
@@ -195,17 +200,6 @@ export function DuelCover({ duel, g, opponentId, photo, canPlay, wait, onMenu, c
           </>
         )}
       </div>
-    </div>
-  );
-}
-
-/** Both scores: rounds won. */
-function DuelScore({ duel, uid, opponentId, them }: { duel: Duel; uid: string; opponentId: string | null; them: string }) {
-  const wins = (id: string | null) => duel.results.filter((r) => r.winner === id).length;
-  return (
-    <div className="duel-score" data-testid="duel-score">
-      <span>You <b className="num mine">{wins(uid)}</b></span>
-      <span><i>{them}</i> <b className="num theirs">{wins(opponentId)}</b></span>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import {
   get, increment, onDisconnect, onValue, push, ref, serverTimestamp, set, update, type DatabaseReference,
 } from 'firebase/database';
 import { database, measureClock, serverNow } from './firebase.ts';
-import { DEFAULT_RULES, freshLife, isDuel, lifeAfterHit, shotDamage, type GameMode, type GameRules, type Life } from '../game/rules.ts';
+import { DEFAULT_RULES, RULES_FOR, freshLife, isDuel, lifeAfterHit, shotDamage, type GameMode, type GameRules, type Life } from '../game/rules.ts';
 import { DUEL, timesFor } from '../game/duel.ts';
 import { gunDoc, type GunDoc, type GunId } from '../game/guns.ts';
 import { FLASH } from '../game/flash.ts';
@@ -147,10 +147,9 @@ export async function setRules(code: string, rules: Partial<Pick<GameRules, 'res
   await update(gameRef(code, 'meta'), changes);
 }
 
-/** Match or Quick Draw. Each starts from its own settings. */
+/** Rounds, Nonstop or Quick Draw. Each starts from its own settings. */
 export async function setMode(code: string, mode: GameMode) {
-  const { killLimit, respawnMs, durationMs } = mode === 'duel' ? DUEL.rules : DEFAULT_RULES;
-  await update(gameRef(code, 'meta'), { 'rules/mode': mode, 'rules/killLimit': killLimit, 'rules/respawnMs': respawnMs, 'rules/durationMs': durationMs });
+  await update(gameRef(code, 'meta'), Object.fromEntries(Object.entries(RULES_FOR[mode]).map(([k, v]) => [`rules/${k}`, v])));
 }
 
 export async function startGame(code: string, rules: GameRules) {
@@ -168,7 +167,7 @@ export async function endGame(code: string) {
  * health. The kills stay: a clip can still be posted after the next match has started.
  */
 export async function playAgain(code: string, players: Players, rules: GameRules) {
-  const changes: Record<string, unknown> = { 'meta/state': 'lobby', shots: null, flashes: null, killcams: null, duel: null };
+  const changes: Record<string, unknown> = { 'meta/state': 'lobby', shots: null, flashes: null, killcams: null, duel: null, next: null };
   for (const [uid, p] of Object.entries(players)) {
     changes[`players/${uid}/life`] = freshLife(rules, p.life?.seq ?? 0);
     changes[`players/${uid}/fired`] = 0;
@@ -366,6 +365,20 @@ export async function respawn(code: string, me: string, life: Life, rules: GameR
   await set(gameRef(code, `players/${me}/life`), {
     hp: rules.hp, alive: true, seq: life.seq + 1, shot: '', diedAt: 0, spawnAt: serverTimestamp(),
   });
+}
+
+/** You're done with the break after this kill. Once both are, the next round doesn't wait for the rest of it. */
+export async function setOnward(code: string, me: string, shotId: string) {
+  await set(gameRef(code, `next/${shotId}/${me}`), serverTimestamp());
+}
+
+/**
+ * The break is over: both players are back with full health, in one write. Both phones send it, so
+ * it doesn't hang on one of them. The first one counts, and the database refuses the other.
+ */
+export async function startNextRound(code: string, players: Players, rules: GameRules) {
+  const seated = Object.entries(players).filter(([, p]) => p.slot >= 0);
+  await update(gameRef(code), Object.fromEntries(seated.map(([uid, p]) => [`players/${uid}/life`, { ...freshLife(rules, p.life.seq), spawnAt: serverTimestamp() }])));
 }
 
 export async function sendKillcam(code: string, shotId: string, me: string, target: string, jpg: string) {

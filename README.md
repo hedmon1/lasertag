@@ -55,6 +55,22 @@ The **Grenade** button sits beside Flash (or the G key). It lights up red when s
 
 Server rules: the throw stamps the time (the recharge, and the other phone's warning). A grenade hit is accepted only from 1 s to 4 s after your last throw, with the damage matching the distance (60 up to 5 m, 35 up to 12 m, refused beyond), on a live, alive, unprotected opponent. It marks that throw as used in the same write, so one grenade can hit only once, and it doesn't touch your gun's cooldown. `src/game/grenade.ts` has the numbers.
 
+## Rounds
+
+This is the normal game. **One kill ends the round,** and the first to win 5 rounds wins (3, 7 or 10 in Settings).
+
+1. You see the hit land, and 0.7 s later **the replay plays by itself**, full screen: the run-up and the shot, then the shot again from close up and slower, ending on the ELIMINATED freeze frame. It has the match's sounds, slowed down with the picture. The other player sees who got them, and the photo.
+2. **Save** keeps the replay on your phone. **Continue** says you're done.
+3. After a 10 second break (or 15 or 20), both phones count down from 3 and the next round starts, with full health, a full magazine, and the flashbang and grenade recharged. If you both tap Continue, the count starts straight away.
+
+The replay of the kill that wins the match plays before the scoreboard. **Scoreboard** skips it.
+
+**How it works:** the replay isn't a finished video. The phone plays its own recording and draws the gun over it live (`src/ui/Killcam.tsx`), with the same drawing code the clip is made with, so it starts within a second of the kill. While it plays, the AI and the recorder rest. The two parts and their speeds are `KILLCAM` in `src/replay/timeline.ts`.
+
+**Server rules:** the next round is one write that gives both players full health at once, so nobody can heal alone. It's accepted only when someone is down and the break and its count are over, or both said Continue at least 3 seconds ago. Both phones send it, in case one is offline, and the second is refused. `src/game/rounds.ts` has the numbers.
+
+**Nonstop** is the other kind of match, in the lobby under **Change game**: no breaks, you come back after 8 seconds with 2 s of protection, and it's most kills in 10 minutes or first to 10.
+
 ## Quick Draw
 
 A shorter game for the same two players, picked by the host in the lobby (**Change game**):
@@ -66,15 +82,25 @@ A shorter game for the same two players, picked by the host in the lobby (**Chan
 
 **Firing before DRAW loses the round.** During the walk the trigger does nothing, so only the wait counts. First to 1, 2, 3 or 5 rounds wins. There are no grenades, flashbangs, scope, reloads or range limits, and every gun has the same hit width.
 
-After each round both phones show who won, how long after DRAW the shot was ("0.41 s after DRAW") and the score, and the loser sees the shot that got them. The time is also on the clip and the scoreboard. It's measured on the shooter's phone, from the moment its own horn sounded to the press.
+After each round both phones show who won, how long after DRAW the shot was ("0.41 s after DRAW") and the score, the winner sees the replay, and the loser sees the shot that got them. The time is also on the clip and the scoreboard. It's measured on the shooter's phone, from the moment its own horn sounded to the press.
 
 **The same moment on both phones:** the host's phone picks the time of DRAW, and each phone sounds its own horn when the server's clock gets there. Firebase reads that clock once, while the page is loading, and in tests that put the phones a quarter of a second apart. So before every round each phone times five round trips to the server and keeps the quickest (`measureClock` in `src/net/firebase.ts`). In the browser tests they're now within a few milliseconds.
 
-**If both hit,** the first hit to reach the server wins, like in a match. The server rules check that both were ready, that the walk and the wait have the right length, that no hit counts before DRAW, that a round ends once, and that a false start can only be reported by the person who made it. `src/game/duel.ts` has the numbers and the logic. A game with no mode, from before Quick Draw, is a match.
+**If both hit,** the first hit to reach the server wins, like in a match. The server rules check that both were ready, that the walk and the wait have the right length, that no hit counts before DRAW, that a round ends once, and that a false start can only be reported by the person who made it. `src/game/duel.ts` has the numbers and the logic. A game with no mode, from before Quick Draw, is Nonstop.
 
 ## The menus
 
 Every menu works upright and sideways, and its important buttons are on the first screen, so you never scroll to start a game. Upright is one column, sideways is two. Anything that doesn't fit opens from a button: **Help** on the home screen (how to play and the Range test), **Settings** in the lobby, **Stats** on the scoreboard.
+
+### Under the home page
+
+Scroll down, and an arcade cabinet flies together out of blocks, with a replay playing on its screen. Scroll on, and it flies apart into a tower with a billboard, then a castle gate (`src/ui/showcase/`). What's on the screens:
+
+1. **The top clips of the day,** once the clips page is open: the three with the most upvotes, with **Upvote**, **Watch** and **Share** right there. A day starts at 10:00 UTC, when it's night in North America. If nobody has posted today, it's the last day that had clips, and the title says Top clips instead of Top clips today.
+2. **The replays you saved,** if there are no posted clips. **Kills** at the top opens all of them.
+3. **Three examples** if there's nothing else, marked Example. They're small block scenes, filmed and turned into clips by the game's own replay maker (`npm run examples`).
+
+The clip itself is an ordinary video behind the 3D picture, which has a hole where the building's screen is. So it can come from any server, and blocks still fly in front of it. With reduced motion the buildings are just there and nothing plays by itself. On a phone without 3D, the clip plays in a plain frame.
 
 ## The match screen
 
@@ -85,7 +111,7 @@ Sideways, each thumb gets a **Fire** button, so you can hold Scope with one and 
 | Where | What |
 |---|---|
 | Top left | Menu and health |
-| Top middle | Your kills, the clock, their kills |
+| Top middle | Your rounds, how many win it, their rounds (in Nonstop, kills and the clock) |
 | Under the top bar | Who shot you in the middle, the kill feed on the right |
 | Left thumb | Fire, with Grenade and Flash above it |
 | Right thumb | Fire with the ammo count, with Scope and Reload above it |
@@ -111,15 +137,17 @@ Every kill becomes a video of about 8 seconds, upright (720x1280) and ready to p
 3. **A freeze frame** with an ELIMINATED stamp, both names, a caption, the gun and the distance. The words sit low, so their face stays in view.
 4. **One second** with the game's name and address.
 
-If you won, your last kill says **FINAL KILL**. The clip plays by itself on the scoreboard, without sound. Tap it to open it big with sound. **Share** opens the phone's share sheet, where Save Video is (a laptop gets a Save button). **Kills** lists your last 10, from this round and the ones before. They're only on your phone, in memory, until you close the page: nothing is uploaded, and nothing leaves the phone until you share it.
+If you won, your last kill says **FINAL KILL**. The clip plays by itself on the scoreboard, without sound. Tap it to open it big with sound. **Share** opens the phone's share sheet, where Save Video is (a laptop gets a Download button). **Kills** lists your last 10 and every one you saved.
 
-**How it works:** during a match the phone keeps the last 4 seconds of camera in memory, compressed by its own video encoder (`src/replay/recorder.ts`), with a list of every shot, hit and turn beside it. Nothing else happens until the match is over, so making a clip never slows the game. Then `src/replay/compose.ts` plays that video along the clip's timeline, draws the gun again for every picture and adds the game's own sounds, slowed down with the picture. There's no music and no microphone. When a kill ends the match, the match stays on screen for one more second to film what happens next.
+**Saving:** **Save**, in the break after a kill or in the list of kills, keeps a replay on your phone until you delete it. The others go when you close the page. What's kept is the film and the list of what happened (about 3 MB), so the clip and the sticker can be made any time later, also with another caption. They're in this browser's own storage (`src/replay/saved.ts`): nothing is uploaded, and nothing leaves the phone until you share or post it. Clearing the browser's data for the site deletes them.
+
+**How it works:** during a match the phone keeps the last 4 seconds of camera in memory, compressed by its own video encoder (`src/replay/recorder.ts`), with a list of every shot, hit and turn beside it. Nothing else happens until the match is over, so making a clip never slows the game. Then `src/replay/compose.ts` plays that video along the clip's timeline, draws the gun again for every picture and adds the game's own sounds, slowed down with the picture. There's no music and no microphone. In Nonstop, the match stays on screen for one more second after the last kill, to film what happens next.
 
 **Finding people comes first.** If recording costs the AI more than a fifth of its checks for 3 seconds in a row, or the encoder gives nothing for 6 seconds, it drops to 540x960, then stops. If the camera itself stops for 8 seconds while recording, that phone goes without replays for a week. A phone that can't record shows the kill cam photo instead, and can still make a sticker. The photo in the database is deleted a few seconds after the game ends, also if the host's phone drops out. The scoreboard uses the copy on your phone.
 
 ## Kill stickers
 
-**Sticker**, under Share on the scoreboard and in the list of kills, cuts your friend out of the photo: a white rim around them, an ELIMINATED stamp over their knees, their name and the caption. It's a 512x512 PNG with nothing behind it, so it sits on top of any chat or photo. **Share** opens the share sheet, where Save Image is (a laptop gets a Save button).
+**Sticker**, under Share on the scoreboard and in the list of kills, cuts your friend out of the photo: a white rim around them, an ELIMINATED stamp over their knees, their name and the caption. It's a 512x512 PNG with nothing behind it, so it sits on top of any chat or photo. **Share** opens the share sheet, where Save Image is (a laptop gets a Download button).
 
 **How it works:** when you hit someone, the phone keeps a close-up of them from the camera at its sharpest (`src/replay/portrait.ts`), at most four a second. If it was a kill, the close-up is kept with it. When you open the sticker, the person finder looks once more, because someone running is already out of their box. Then a second AI model cuts them out, on the phone (`src/detect/cutter.ts`). Nothing is uploaded. Dark photos are brightened.
 
@@ -148,7 +176,7 @@ People can post their kill clips, and others watch, upvote and comment on them (
 - **Only kills the game filmed can be posted.** There's no upload button. Post is on your own clips, and the server checks that the kill really happened, was yours, was in the last day and wasn't posted before. Someone determined could still send a video of something else, which is what the filter and reports are for.
 - **An account is only for posting, commenting and upvoting.** It's Google sign-in, asked for at that moment, with a nickname, "I'm 13 or older" and the rules. Playing, watching and saving clips never need one. It's separate from the game's own nameless sign-in, so it can't throw anyone out of a match.
 - **The player in the clip is told**, on their home screen, lobby or scoreboard, and can remove it without a reason. Anyone else in it can use Report, then "I'm in this clip", which hides it straight away without an account. In the lobby's Settings, **Clips of you** stops others from posting any.
-- **The feed:** Top is this week's most upvoted, then the weeks before. New is by time. Clips play without sound until you tap the speaker.
+- **The feed:** Top is this week's most upvoted, then the weeks before. New is by time. The day's top three are also under the home page. Clips play without sound until you tap the speaker.
 
 **The filter for bad stuff:**
 
@@ -240,7 +268,7 @@ Then on both phones open `https://<this Mac's Wi-Fi address>:4630` (for example 
 - **iPhone (Safari):** tap Show Details, then visit this website.
 - **Android (Chrome):** tap Advanced, then Proceed.
 
-Everything runs on this Mac: the game server is the Firebase emulator, so no internet is needed. The clips page is open here, with a pretend Google account for every browser, and clips aren't checked for nudity. It must be https because phones only allow the camera on secure pages.
+Everything runs on this Mac: the game server is the Firebase emulator, so no internet is needed. The clips page is open here, with three sample clips to vote on, a pretend Google account for every browser, and clips aren't checked for nudity. It must be https because phones only allow the camera on secure pages.
 
 ### On a laptop
 
@@ -294,7 +322,7 @@ The app is the same game with the same players: someone in the app can play some
 - A swipe from the bottom edge has to be done twice to leave the game, so a thumb on Fire doesn't.
 - **Clips opens the website, and there's no Post button,** because Google doesn't let people sign in inside an app. Save the clip, or play on the website to post it. The app still tells you about a clip of you, and can remove it.
 
-**There's no Xcode on this Mac,** so GitHub builds it (`.github/workflows/ios.yml`). Every push to `main` that touches the app builds it and opens it in a simulated iPhone, with a picture of it on the run's page. A tag sends it to TestFlight.
+**There's no Xcode on this Mac,** so GitHub builds it (`.github/workflows/ios.yml`). Every push to `main` that touches the app builds it and opens it in a simulated iPhone, with a picture of it on the run's page. A tag sends it to TestFlight. If a run says it ran out of time but every step has a tick, the build was fine: GitHub sometimes [misses the end of a job](https://github.com/actions/runner/issues/4767). Run it again.
 
 ### Setting up TestFlight
 
@@ -326,9 +354,9 @@ To build the app's files here: `npm run build:app`. `npm run icon` draws the ico
 ## How to play
 
 1. One player creates a game. The other joins with its 4-letter code (or the shared link). A third person is turned away.
-2. The host picks a match or Quick Draw, sets the game length, kill limit and respawn time (or the rounds to win), then starts.
-3. After a 5-second countdown, put the crosshair on the other player and fire. Enough hits for your gun (four with the pistol, or two headshots) eliminate them for a few seconds, then they come back with 2 s of protection. Throw a grenade to flush them out or a flashbang to white out their screen (see Frag grenades and The flashbang).
-4. First to the kill limit wins, or most kills when time runs out. The scoreboard shows the highlights. Play again keeps the same two players.
+2. The host picks a match, Nonstop or Quick Draw, and how many rounds win it, then starts.
+3. After a 5-second countdown, put the crosshair on the other player and fire. Enough hits for your gun (four with the pistol, or two headshots) win the round. Throw a grenade to flush them out or a flashbang to white out their screen (see Frag grenades and The flashbang).
+4. The replay plays. Save it or tap Continue, and the next round starts after the break (see Rounds). First to 5 rounds wins. The scoreboard shows the highlights. Play again keeps the same two players.
 
 Each player picks a gun in the Armory before the game (see The guns). **Scope** (hold): real camera zoom on Android Chrome, by the gun's scope factor; a magnified view on iPhone (Safari doesn't let web pages zoom the camera).
 
@@ -343,11 +371,11 @@ Each player picks a gun in the Armory before the game (see The guns). **Scope** 
 
 ```bash
 npm run typecheck
-npm test            # 475 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, captions that are true, names in challenge links, a duel's rounds, times and score, the generated rules file
-npm run test:rules  # 98 database rules tests on the emulator, with two separate signed-in players
+npm test            # 504 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, captions that are true, names in challenge links, a duel's rounds, times and score, the generated rules file
+npm run test:rules  # 115 database rules tests on the emulator, with two separate signed-in players
 npm run test:clips  # 42 tests of the clips page's server on the emulators, with real videos and a stand-in for Google's picture check
 npm run rules       # regenerates database.rules.json after a change to a gun, the flashbang or the grenade
-npm run test:e2e    # pairs of Chrome browsers with fake cameras play full games on the emulators (about three minutes)
+npm run test:e2e    # pairs of Chrome browsers with fake cameras play full games on the emulators (about four minutes)
 npm run test:release # what a release does to someone with the page open, and whether the real AI runs in the release build
 npm run test:app    # the iPhone app's build in Chrome, with a stand-in for iOS on the other end
 npm run test:sounds # renders every sound and checks it (no emulators needed)
@@ -363,6 +391,8 @@ Then grenades. Bob respawns and throws one at the empty room: Ann gets the warni
 
 At the same time, a second match runs with two fresh players and the head feed: Ann's crosshair turns to HEAD, one pistol headshot takes Bob to 50 ("Headshot by Ann's Blip") with a crowned hit marker, the second, fired sideways with her left thumb, takes him out ("Blip headshot"), and the scoreboard and highlights count both headshots.
 
+Those are Nonstop games. Another is played in rounds, first to 3, and both cameras film the other player. Ann gets Bob: the replay has to start within 2.5 seconds, move, and end on ELIMINATED while nobody can fire. Bob taps Continue, Ann saves hers and does too, and round 2 has to start on both phones together with full health and ammo. Bob wins that one and nobody taps anything: the next round starts by itself 13 seconds after the kill. Ann wins the match, and the saved replay is still there after a reload, on the scoreboard and under the home page, where it's deleted.
+
 Another match checks the kill replays. Ann wins on her first kill: Bob still sees the photo of it, the match stays on screen a second longer, and the clip is made and plays by itself. The saved file is opened with `ffprobe` and `ffmpeg`: H.264 Baseline and AAC, 720x1280, the right length, no missing pictures, sound that doesn't clip, and the right things on screen at the start, the freeze frame and the end. The kill's photo has to be gone from the database. Then she wins a second round with a grenade, and both clips are there. It also makes a sticker and looks at the saved PNG: the size, the right person with nothing around them, the stamp, the name, and a white rim that never touches the edge. A second one, where the cut-out goes wrong on purpose, has to be a framed photo. The captions have to match the match, and writing your own has to change the words on the clip and nothing above them, and make a new sticker. Challenge has to share the right link.
 
 In another they play a Quick Draw duel, first to 2. Nothing starts until both are ready, and both phones count ten steps. Ann fires before DRAW and loses round 1: both hear the buzzer and nobody hears the gun or the horn. Then both phones must have the server's time, sound the horn at the same moment, and agree on who won and how fast. Bob's miss doesn't end the round, and a second pull straight away does nothing. Ann wins the next two, the clip shows DRAW and her time, and Play again starts clean. Every one of its screens is checked at the six sizes too.
@@ -373,17 +403,19 @@ A third game checks the menus. It opens a challenge link and plays from it, trie
 
 When those are done, the clips page is opened and one more match runs by itself. Ann wins and posts her clip: she's asked to sign in, and it goes up. Bob is told on his scoreboard, watches it, upvotes, has a comment with a link refused and a normal one accepted, and then removes the clip, which has to disappear from Ann's screen too. Then the feed with 20 clips: both orders, loading more, blocking someone, "I'm in this clip", the owner's review page, and closing the whole page. Every new screen is checked at the six sizes.
 
+After that, the buildings under the home page: each has to go up with its own replay playing on it, scrolling forwards and back. With three sample clips, Ann signs in, upvotes the second, and it has to be first the next time. It also runs with clips from two days ago, with reduced motion, and without 3D.
+
 Three matches run at a time. More than that and the browsers are too busy to keep up, so checks that time something fail. If one does, close what else is running, or play them one by one with `AT_ONCE=1 npm run test:e2e`.
 
 `test:release` builds the site twice, without the project's settings so it can't reach the real game, and serves it with the hosting settings from `firebase.json`. It swaps the second build in while a page from the first is open and taps Practice. It also checks that the browser never keeps an old page, that a missing file is "not found", and that the real AI loads and runs in the build.
 
 `test:clips` posts real videos to the real functions. It checks what's refused (someone else's kill, an old one, a second post, the wrong shape or length, a file that isn't a video), what the picture check does to a clip, the words, the limits, who may remove what, and that a hidden clip's old address stops working.
 
-`test:app` plays the app's build in Chrome with Capacitor's own bridge script. It checks that the AI runs without the internet, that links go to the website, that a clip reaches iOS as a real MP4, that the screen stays on during a match, and that the Xcode project has what Apple asks for. It can't show how the app feels on an iPhone.
+`test:app` plays the app's build in Chrome with Capacitor's own bridge script. It checks that the AI runs without the internet, that the game signs in by itself once a lost connection is back, that links go to the website, that a clip reaches iOS as a real MP4, that the screen stays on during a match, and that the Xcode project has what Apple asks for. It can't show how the app feels on an iPhone.
 
 The real AI model was checked separately in Chrome. It loads, runs on the GPU at about 15 checks a second, and finds no one in an empty room. Whether it reliably finds real players can only be checked with real people (see below). The browser tests use a stand-in for the cut-out AI too. The real one was checked separately on ten openly licensed photos, near, as small as someone 14 m away, and blurred in dim light.
 
-The rules, clips, app and E2E tests need Java (`brew install openjdk`) and share the same ports, so run them one after another. If `npm run phones` is already using the emulator ports, run the tests with `VITE_EMU_DB_PORT` / `VITE_EMU_AUTH_PORT` and a config on other ports.
+The rules, clips, app and E2E tests need Java (`brew install openjdk`) and share the same ports, so run them one after another. `test:release` shares one with the clips tests. If `npm run phones` is already using the emulator ports, run the tests with `VITE_EMU_DB_PORT` / `VITE_EMU_AUTH_PORT` and a config on other ports.
 
 ## Playtest checklist (real phones)
 
@@ -404,13 +436,13 @@ The rules, clips, app and E2E tests need Java (`brew install openjdk`) and share
 13. **Playing sideways:** hold the phone in both hands. Check your thumbs reach every button, that you can hold Scope and fire at the same time, and that no button is under the notch.
 14. **The 3D gun:** play a full round with it upright and sideways. Check it looks big without hiding the other player at long range, that firing the SMG stays smooth, and that the phone doesn't get hotter than before. To move it, change `AT` in `src/ui/viewmodel/layout.ts`; for its size upright, `UPRIGHT_ZOOM`.
 15. **How the gun moves:** on an iPhone, tap Practice and allow motion. Check the motion question comes first, then the camera's, and that both work. Turn left, right, up and down, upright and sideways: the gun should lag behind the turn, never run ahead of it. Fire each gun, reload and hold Scope. For more or less sway, change `SWAY` in `src/ui/viewmodel/pose.ts`; for the kick, `FEEL`.
-16. **Kill replays:** play a full match and look at the clip on the scoreboard. Check it's smooth, the sound matches, and Share offers Save Video. Try it on an iPhone with iOS 26 or later and on an older one. If you get a photo instead of a video, that phone couldn't keep up. Also check the crosshair locks on as fast as before and the phone doesn't get hotter. To change the timing, edit `CLIP` in `src/replay/timeline.ts`.
+16. **Kill replays:** get a kill and watch the replay that plays right after it. Check it starts within a second or two, runs smoothly, and that 10 seconds is long enough to see it and get back into position (`ROUNDS` in `src/game/rounds.ts`, then `npm run rules`). Save one, close the page and look for it under the home page. Then look at the clip on the scoreboard. Check it's smooth, the sound matches, and Share offers Save Video. Try it on an iPhone with iOS 26 or later and on an older one. If you get a photo instead of a video, that phone couldn't keep up. Also check the crosshair locks on as fast as before and the phone doesn't get hotter. To change the timing, edit `CLIP` in `src/replay/timeline.ts`.
 17. **Stickers:** make one of a kill up close, one from far away, one of a friend who was running and one in a dim room. Check the whole head and both arms are there, and that Share offers Save Image. If good ones come out framed, or bad ones cut out, change `isClean` in `src/replay/cutout.ts`.
 18. **Links:** scan the lobby's QR code with the other phone's camera, in a bright and a dark room. After a release, send a join link and a challenge link in the chats you use, and check the picture shows and the link still opens the right page.
 19. **Captions:** check the ones it offers were true, and that a long one of your own can be read on the clip.
 20. **Quick Draw:** play one outdoors in a clear space. Check that both horns sound together, that you can hear yours with your back turned, that DRAW feels fair on both phones, and that nobody loses a round by brushing Fire. To change the walk or the wait, edit `DUEL` in `src/game/duel.ts` (then `npm run rules`).
 21. **A long session:** play three matches in a row on both phones without reloading. Check the crosshair locks on as fast in the last one as in the first, clips are still made, and how warm the phones get and how much battery it takes. In the middle of one, lock the phone for ten seconds and unlock it, then reload the page. You should be back in the match both times.
-22. **The clips page:** on two phones, get a kill, post it and sign in with Google. Check the other phone is told and can remove it. Post another, send its link to a chat and check it shows the clip's picture. Look at the page on mobile data. Try it from a link opened inside Instagram or another app: it should say to open Safari or Chrome before signing in. Report a clip, and approve it on `#/review`.
+22. **The clips page:** first scroll down the home page on both phones, upright and sideways, and check the buildings move smoothly. Then, on two phones, get a kill, post it and sign in with Google. Check the other phone is told and can remove it. Post another, send its link to a chat and check it shows the clip's picture. Look at the page on mobile data. Try it from a link opened inside Instagram or another app: it should say to open Safari or Chrome before signing in. Report a clip, and approve it on `#/review`.
 23. **The app:** the camera is asked for once and not on the next start, the AI starts, sounds play, and the screen stays on. Play a match against someone on the website. Share a clip and a sticker, and use Save Video and Save Image. Hold Fire near the bottom edge and check the game doesn't close. Turn the phone in a match.
 
 If moving shots miss too often, widen the lag window in `src/game/constants.ts`. If shots beside people count, lower `HIT_WIDTH` in `src/game/personHit.ts`. If headshots land on necks, lower `HEAD.top` there. If the grenade is too easy or too hard to escape, change `GRENADE.fuseMs` in `src/game/grenade.ts` (then `npm run rules`).
@@ -428,6 +460,7 @@ src/
   game/hurt.ts              the red screen when you're shot: how strong, how long, and the limit on flashing (pure, unit tested)
   game/score.ts             the scoreboard and the match highlights (pure, unit tested)
   game/captions.ts          three captions from what really happened, and tidying your own (pure, unit tested)
+  game/rounds.ts            the normal game: the break after a kill, Continue and the count (pure, unit tested; written into database.rules.json)
   game/duel.ts              Quick Draw: the walk, the wait, rounds and results (pure, unit tested; written into database.rules.json)
   game/guns.ts              the six guns: damage, firing, magazine, reload, range, sound (written into database.rules.json)
   game/rules.ts             health, headshot damage, respawn and protection (written into database.rules.json)
@@ -447,7 +480,9 @@ src/
   replay/recorder.ts        the last 4 seconds of camera, compressed in memory, and when to step down (unit tested)
   replay/ring.ts            those seconds, always starting where a video can be opened (pure, unit tested)
   replay/replay.ts          everything drawn or heard over the camera, and what's kept when a kill lands
-  replay/clips.ts           your last 10 kills, and making their clips and stickers (unit tested)
+  replay/clips.ts           your last 10 kills and the ones you saved, and making their clips and stickers (unit tested)
+  replay/saved.ts           keeping kills in this browser
+  replay/scene.ts           draws one moment of a kill, for the clip and for the replay right after it
   replay/timeline.ts        the clip's speed, zoom and cuts (pure, unit tested)
   replay/kill.ts            what a kill keeps, how it was done in words, and its sounds (pure, unit tested)
   replay/compose.ts         makes the MP4; film.ts opens the recording, paint.ts draws over it, clipSound.ts mixes the sound
@@ -465,11 +500,18 @@ src/
   ui/throwables.tsx         what you throw: the shared recharge, button and throw; the grenade's icon and the warning
   ui/flashbang.tsx          the Flash button, the throw, and the white screen
   ui/duel.tsx               a duel on screen: the count, the horn, false starts, the result and Ready
+  ui/rounds.tsx             the break on screen: the replay, Save, Continue and the count
+  ui/Killcam.tsx            plays a kill's replay live, without making a video first
   ui/hurt.tsx               the red screen and the low health edges
   ui/Sheet.tsx              what opens over a menu: Settings, Stats, Help
   ui/GunTile.tsx            your gun in one row that opens the Armory (home screen and lobby)
   ui/GunPreview.tsx         a gun side-on, for the Armory, home screen and lobby
   ui/Arcade.tsx             the home screen's cabinet art: the demo match and the control deck
+  ui/showcase/blocks.ts     the cabinet, the tower and the castle, block by block, and how each block flies (pure, unit tested)
+  ui/showcase/stage.ts      draws them with three.js, with a hole where the clip shows through
+  ui/showcase/corners.ts    lays a video onto a tilted screen (pure, unit tested)
+  ui/showcase/pace.ts       what scrolling does to them (pure, unit tested)
+  ui/showcase/Showcase.tsx  what's on their screens, and voting
   ui/theme.css              the arcade look: colours, pixel fonts, panels, HUD, CRT scanlines
   clips/api.ts              what the clips page and its server agree on: requests, limits, the order of the list
   clips/server.ts           asking the server, uploading, and whether the page is open
@@ -490,7 +532,8 @@ public/sounds/guns/         one MP3 per gun (built by scripts/build-gun-sounds.m
 scripts/build-rules.mjs     writes database.rules.json from named pieces and the game's numbers (npm run rules)
 scripts/build-app.mjs       builds the game for the app, with the AI inside (npm run build:app)
 scripts/build-icon.mjs      draws the app's icon and launch picture (npm run icon)
-scripts/open-clips.mjs      opens the clips page on the emulators (npm run phones and laptop do it)
+scripts/open-clips.mjs      opens the clips page on the emulators, with sample clips (npm run phones and laptop do it)
+scripts/build-examples.mjs  makes public/examples, with scripts/examples.ts (npm run examples; needs ffmpeg)
 scripts/build-preview.mjs   draws public/preview.png, with scripts/preview.ts (npm run preview-image)
 tests/unit  tests/rules  tests/clips  tests/e2e  tests/app  tests/sound  tests/release
 ```
@@ -507,7 +550,7 @@ The earlier version that identified players by printed codes is saved in `../las
 - Kill replays need iOS 16.4 or later, or a recent Chrome. Otherwise you get the photo.
 - First visit downloads about 21 MB of AI (runtime and model), cached after that. The lobby starts loading it early. Your first sticker downloads 16 MB more.
 - If someone stands right behind or beside your friend, part of them can end up in the sticker.
-- Kill replays live in the page. Reloading it loses the ones you haven't saved, but not the match.
+- Replays you haven't saved live in the page: reloading it loses them, but not the match. Saved ones are in this browser only. An iPhone can clear a website's storage if you don't open it for a week, so share the ones you really want to keep.
 - The clips page's picture check looks at 4 frames, so something bad can still get through. Reports are there for that.
 - In the iPhone app you can't post clips, and a shared link opens the website, not the app.
 - If the host leaves mid-game, the game still ends on time, but only the host can start another round.

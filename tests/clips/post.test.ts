@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LIMITS, UPLOAD, rankOf } from '../../src/clips/api.ts';
+import { LIMITS, UPLOAD, dayRankOf, rankOf } from '../../src/clips/api.ts';
 import { verdictOf, worst } from '../../functions/src/look.ts';
 import { LOOKS, lookAt } from '../../functions/src/video.ts';
 import { call, clear, clip, dir, ffmpeg, files, google, kill, member, open, owner, phone, read, reset, send, shotId, startVision, stopVision, vision, write } from './harness.ts';
@@ -24,8 +24,9 @@ describe('posting', () => {
     const card = await read(`clips/public/${k.shot}`);
     expect(card).toMatchObject({ by: author.uid, name: 'Annie', caption: 'Got you from 14 m', votes: 0, comments: 0, secs: 8 });
     expect(card.rank).toBe(rankOf(card.at, 0));
+    expect(card.day).toBe(dayRankOf(card.at, 0));
     // The page says nothing about who was in it, and nothing about the game.
-    expect(Object.keys(card).sort()).toEqual(['at', 'by', 'caption', 'comments', 'file', 'name', 'rank', 'secs', 'votes']);
+    expect(Object.keys(card).sort()).toEqual(['at', 'by', 'caption', 'comments', 'day', 'file', 'name', 'rank', 'secs', 'votes']);
     expect(await read(`clips/private/${k.shot}`)).toMatchObject({ state: 'live', author: author.uid, shooter: k.ann.uid, target: k.bob.uid });
     expect(await read(`clips/people/${author.uid}/posts/${k.shot}`)).toBe('live');
     // Bob hears about it.

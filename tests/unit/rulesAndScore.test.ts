@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RULES, canRespawn, freshLife, isProtected, lifeAfterHit, respawnAt, shotDamage } from '../../src/game/rules.ts';
+import { RULES_FOR, canRespawn, freshLife, isProtected, lifeAfterHit, respawnAt, shotDamage } from '../../src/game/rules.ts';
 import { gun } from '../../src/game/guns.ts';
 import { killFeed, scoreboard, type ShotRecord } from '../../src/game/score.ts';
 
 describe('life and rules', () => {
-  const R = DEFAULT_RULES;
+  const R = RULES_FOR.match;
   it('takes four 25-damage hits to go down', () => {
     let l = freshLife(R);
     for (let i = 1; i <= 3; i++) {
@@ -78,7 +78,7 @@ describe('headshot damage', () => {
 
   it('takes the hits to eliminate down: pistol 2, revolver 2, shotgun 1, sniper 1', () => {
     const hitsToKill = (id: Parameters<typeof gun>[0]) => {
-      let life = freshLife(DEFAULT_RULES), n = 0;
+      let life = freshLife(RULES_FOR.match), n = 0;
       while (life.alive) life = lifeAfterHit(life, shotDamage(gun(id), true), `s${++n}`, 1);
       return n;
     };
@@ -86,7 +86,7 @@ describe('headshot damage', () => {
   });
 
   it('never takes health below zero', () => {
-    const life = lifeAfterHit(freshLife(DEFAULT_RULES), shotDamage(gun('longshot'), true), 's1', 5);
+    const life = lifeAfterHit(freshLife(RULES_FOR.match), shotDamage(gun('longshot'), true), 's1', 5);
     expect(life).toMatchObject({ hp: 0, alive: false, diedAt: 5 });
   });
 });

@@ -2,14 +2,16 @@
 // open from a button. Each has a video, if this phone could record it, and a sticker. Nothing
 // leaves the phone until you share it.
 import { useEffect, useRef, useState } from 'react';
-import { Check, Clapperboard, Download, Pencil, Play, RotateCcw, Share, Sticker, Swords } from 'lucide-react';
+import { Bookmark, Check, Clapperboard, Download, Pencil, Play, RotateCcw, Share, Sticker, Swords, Trash2 } from 'lucide-react';
 import { CAPTION_MAX, cleanCaption } from '../game/captions.ts';
 import { clips, useClips, type Clip, type Made } from '../replay/clips.ts';
 import { killLine } from '../replay/kill.ts';
 import { useClipsOpen } from '../clips/server.ts';
 import { IN_APP, shareFile } from '../native.ts';
+import { Sure } from './AccountSheet.tsx';
 import { LinkButton } from './LinkButton.tsx';
 import { PostButton, PostSheet } from './PostSheet.tsx';
+import { SaveButton } from './rounds.tsx';
 import { challengeLink } from './router.ts';
 import { Sheet } from './Sheet.tsx';
 
@@ -17,7 +19,7 @@ import { Sheet } from './Sheet.tsx';
 const canShare = (file: File) => IN_APP || !!navigator.canShare?.({ files: [file] });
 
 function Give({ made: { file, url } }: { made: Made }) {
-  if (!canShare(file)) return <a className="btn btn-cyan" href={url} download={file.name}><Download />Save</a>;
+  if (!canShare(file)) return <a className="btn btn-cyan" href={url} download={file.name}><Download />Download</a>;
   return <button className="btn btn-cyan" onClick={() => void shareFile(file)}><Share />Share</button>;
 }
 
@@ -70,33 +72,21 @@ function About({ clip }: { clip: Clip }) {
  */
 export function ClipCard({ round, finalId, fallback }: { round: string; finalId: string | null; fallback: React.ReactNode }) {
   const all = useClips();
-  const [open, setOpen] = useState<string | null>(null);
-  const [sticker, setSticker] = useState<string | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [posting, setPosting] = useState<string | null>(null);
-  // Posting needs an account, and Google doesn't let people sign in inside an app.
-  const canPost = useClipsOpen() && !IN_APP;
   const mine = all.filter((c) => c.kill.round === round);
   const main = mine.find((c) => c.kill.id === finalId) ?? mine[0];
   const mainId = main?.kill.id;
-
-  // The one on screen is made first; while the list is open, the others follow.
   useEffect(() => {
-    if (clips.busy) return;
     if (finalId) clips.markFinal(finalId);
-    const next = main?.state === 'waiting' ? main : open ? all.find((c) => c.kill.id === open && c.state === 'waiting') ?? all.find((c) => c.state === 'waiting') : undefined;
-    if (next) clips.make(next.kill.id);
-  }, [all, main, open, finalId]);
-  useEffect(() => () => clips.pause(), []);
+  }, [all, finalId]);
+  const { show, stick, post, sheets } = useKillSheets(all, main);
 
   if (!main) return fallback;
-  const stuck = all.find((c) => c.kill.id === sticker), edited = all.find((c) => c.kill.id === editing), sent = all.find((c) => c.kill.id === posting);
   return (
     <section className="clip-card" data-testid="clip">
       {main.state === 'none' ? (
         <div className={screenClass(main)}><Picture clip={main} /></div>
       ) : (
-        <button className={screenClass(main)} onClick={() => setOpen(mainId!)} aria-label="Play the clip with sound">
+        <button className={screenClass(main)} onClick={() => show(mainId!)} aria-label="Play the clip with sound">
           <Picture clip={main} />
           {main.video && <span className="clip-play"><Play aria-hidden /></span>}
         </button>
@@ -106,16 +96,47 @@ export function ClipCard({ round, finalId, fallback }: { round: string; finalId:
         <About clip={main} />
         <ShareButton clip={main} />
         {/* One of the two, or it wouldn't fit a small phone. The list has both. */}
-        {canPost && main.state !== 'none' ? <PostButton clip={main} open={setPosting} /> : <StickerButton clip={main} open={setSticker} />}
+        {post && main.state !== 'none' ? <PostButton clip={main} open={post} /> : <StickerButton clip={main} open={stick} />}
         {/* A video opens the list when it's tapped. A photo doesn't. */}
-        {(all.length > 1 || main.state === 'none') && <button className="btn" onClick={() => setOpen(mainId!)}><Clapperboard />Kills ({all.length})</button>}
+        {(all.length > 1 || main.state === 'none') && <button className="btn" onClick={() => show(mainId!)}><Clapperboard />Kills ({all.length})</button>}
       </div>
-      {open && <KillsSheet all={all} open={open} pick={setOpen} sticker={setSticker} caption={setEditing} post={canPost ? setPosting : null} covered={!!stuck || !!edited || !!sent} onClose={() => setOpen(null)} />}
+      {sheets}
+    </section>
+  );
+}
+
+/**
+ * The list of your kills and what opens over it, for any screen. `show`, `stick` and `post` open
+ * them; `post` is null where nothing can be posted. `main` is a clip to make before the others.
+ */
+export function useKillSheets(all: Clip[], main?: Clip) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [sticker, setSticker] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [posting, setPosting] = useState<string | null>(null);
+  // Posting needs an account, and Google doesn't let people sign in inside an app.
+  const canPost = useClipsOpen() && !IN_APP;
+
+  // The one on screen is made first; while the list is open, the others follow.
+  useEffect(() => {
+    if (clips.busy) return;
+    // Not all the ones saved before: only the one that's opened.
+    const waiting = all.filter((c) => c.state === 'waiting');
+    const next = main?.state === 'waiting' ? main : open ? waiting.find((c) => c.kill.id === open) ?? waiting.find((c) => c.kill.footage) : undefined;
+    if (next) clips.make(next.kill.id);
+  }, [all, main, open]);
+  useEffect(() => () => clips.pause(), []);
+
+  const stuck = all.find((c) => c.kill.id === sticker), edited = all.find((c) => c.kill.id === editing), sent = all.find((c) => c.kill.id === posting);
+  const sheets = (
+    <>
+      {open && all.length > 0 && <KillsSheet all={all} open={open} pick={setOpen} sticker={setSticker} caption={setEditing} post={canPost ? setPosting : null} covered={!!stuck || !!edited || !!sent} onClose={() => setOpen(null)} />}
       {stuck && <StickerSheet key={`sticker ${sticker}`} clip={stuck} caption={setEditing} onClose={() => setSticker(null)} />}
       {sent && <PostSheet key={`post ${posting}`} clip={sent} caption={setEditing} onClose={() => setPosting(null)} />}
       {edited && <CaptionSheet key={`caption ${editing}`} clip={edited} onClose={() => setEditing(null)} />}
-    </section>
+    </>
   );
+  return { show: setOpen, stick: setSticker, post: canPost ? setPosting : null, sheets };
 }
 
 function KillsSheet({ all, open, pick, sticker, caption, post, covered, onClose }: { post: ((id: string) => void) | null; all: Clip[]; open: string; pick: (id: string) => void; sticker: (id: string) => void; caption: (id: string) => void; covered: boolean; onClose: () => void }) {
@@ -132,9 +153,12 @@ function KillsSheet({ all, open, pick, sticker, caption, post, covered, onClose 
     <Sheet title="Your kills" tone="magenta" icon={<Clapperboard />} onClose={onClose}>
       <div className="clip-view" ref={view}>
         <div className={screenClass(clip)}><Picture clip={clip} sound /></div>
-        <div className="clip-side">
-          <h3>{clip.final ? 'Final kill' : 'Kill'}</h3>
-          <About clip={clip} />
+        <div className="clip-side clip-about">
+          <div>
+            <h3>{clip.final ? 'Final kill' : 'Kill'}</h3>
+            <About clip={clip} />
+          </div>
+          {clip.saved ? <Sure key={clip.kill.id} sure="Delete it?" icon={<Trash2 />} onSure={() => void clips.remove(clip.kill.id)}>Delete</Sure> : <SaveButton key={clip.kill.id} clip={clip} />}
         </div>
         <div className="clip-actions">
           <ShareButton clip={clip} />
@@ -149,11 +173,12 @@ function KillsSheet({ all, open, pick, sticker, caption, post, covered, onClose 
               <button key={c.kill.id} aria-pressed={c === clip} aria-label={about(c)} onClick={() => pick(c.kill.id)}>
                 {c.kill.photo && <img src={c.kill.photo} alt="" />}
                 <span>{c.kill.target}</span>
+                {c.saved && <Bookmark aria-label="Saved" />}
               </button>
             ))}
           </div>
         )}
-        <p className="clip-hint small muted">Your last 10, until you close the page. Challenge sends a link to play.</p>
+        <p className="clip-hint small muted">Saved ones stay on this phone, the rest until you close the page.</p>
       </div>
     </Sheet>
   );

@@ -21,6 +21,8 @@ export interface KillFacts {
   round: string;
   /** When the shot was fired, or the grenade went off (performance.now()). */
   at: number;
+  /** The same by the phone's clock (Date.now()): a saved kill outlives the page. */
+  when: number;
   /** The players' names. */
   by: string;
   target: string;

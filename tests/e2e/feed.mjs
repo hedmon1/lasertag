@@ -6,7 +6,7 @@ import { firstKillWins } from './clips.mjs';
 import { misfits } from './screens.mjs';
 
 const NS = 'demo-laser-tag-default-rtdb', headers = { Authorization: 'Bearer owner' };
-const db = async (method, path, value) => {
+export const db = async (method, path, value) => {
   const r = await fetch(`http://127.0.0.1:9000/${path}.json?ns=${NS}`, { method, headers, body: value === undefined ? undefined : JSON.stringify(value) });
   if (!r.ok) throw new Error(`${method} ${path}: ${r.status}`);
   return r.json();
@@ -23,7 +23,7 @@ const watching = (page, text) =>
   }, text, { timeout: 12000 }).then((h) => h.jsonValue(), () => null);
 
 /** Signs in and joins, in the account sheet that has just opened. */
-async function join13(page, name) {
+export async function join13(page, name) {
   const sheet = page.locator('dialog[open]').last();
   await sheet.getByRole('button', { name: 'Sign in with Google' }).click();
   const nickname = sheet.getByLabel('Nickname');

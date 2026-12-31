@@ -41,6 +41,8 @@ export class PeoplePipeline {
   private canvas = document.createElement('canvas');
   private ctx: CanvasRenderingContext2D;
   private running = false;
+  /** In the break between rounds there's nobody to look for, and the phone is busy with the replay. */
+  resting = false;
   private passIndex = 0;
   private lastRun = 0;
   private waiters: { after: number; resolve: () => void }[] = [];
@@ -95,7 +97,7 @@ export class PeoplePipeline {
     if (!this.running) return;
     const v = this.video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
     const next = () => {
-      if (performance.now() - this.lastRun >= MIN_GAP_MS) this.run(this.passIndex++ % 2);
+      if (!this.resting && performance.now() - this.lastRun >= MIN_GAP_MS) this.run(this.passIndex++ % 2);
       this.loop();
     };
     if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(next);

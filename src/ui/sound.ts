@@ -831,6 +831,21 @@ export async function renderSounds(list: [SoundName, number][], seconds = 2.5, r
 }
 
 /** Vibration on phones that allow it (Android). iPhone browsers do not. */
+/** Plays something that was rendered before, from `late` seconds in. Returns what stops it. */
+export function playBuffer(buffer: AudioBuffer, late = 0): () => void {
+  if (!live || live.state !== 'running' || late >= buffer.duration) return () => {};
+  const src = live.createBufferSource(), out = live.createGain();
+  src.buffer = buffer;
+  src.connect(out).connect(live.destination);
+  src.start(0, Math.max(0, late));
+  const c = live;
+  // Cut off with a short fade, so it doesn't click.
+  return () => {
+    out.gain.setTargetAtTime(0, c.currentTime, 0.02);
+    src.stop(c.currentTime + 0.12);
+  };
+}
+
 export function buzz(pattern: number | number[]) {
   try {
     navigator.vibrate?.(pattern);

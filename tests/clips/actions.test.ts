@@ -1,6 +1,6 @@
 // Everything on the clips page except posting. Run with `npm run test:clips`.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LIMITS, RULES_VERSION, rankOf, weekOf } from '../../src/clips/api.ts';
+import { LIMITS, RULES_VERSION, dayRankOf, rankOf, weekOf } from '../../src/clips/api.ts';
 import { BUCKET, FUNCTIONS, STORAGE, call, clipUp, google, member, open, owner, phone, putFile, read, reset, write } from './harness.ts';
 
 beforeEach(reset);
@@ -28,11 +28,11 @@ describe('upvotes', () => {
     const ann = await member('Annie'), bob = await member('Bobby'), { id, card } = await clipUp(ann);
     await Promise.all(Array.from({ length: 5 }, () => call(bob, { do: 'vote', id, up: true })));
     await call(ann, { do: 'vote', id, up: true });
-    expect(await read(`clips/public/${id}`)).toMatchObject({ votes: 2, rank: rankOf(card.at, 2) });
+    expect(await read(`clips/public/${id}`)).toMatchObject({ votes: 2, rank: rankOf(card.at, 2), day: dayRankOf(card.at, 2) });
     expect(await read(`clips/votes/${bob.uid}/${id}`)).toBe(true);
     await call(bob, { do: 'vote', id, up: false });
     await call(bob, { do: 'vote', id, up: false });
-    expect(await read(`clips/public/${id}`)).toMatchObject({ votes: 1, rank: rankOf(card.at, 1) });
+    expect(await read(`clips/public/${id}`)).toMatchObject({ votes: 1, rank: rankOf(card.at, 1), day: dayRankOf(card.at, 1) });
     expect(await read(`clips/votes/${bob.uid}`)).toBeNull();
   });
 

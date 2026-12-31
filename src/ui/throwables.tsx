@@ -25,11 +25,13 @@ export function useThrowable(o: {
   onThrow: () => void;
   now: () => number;
   lastThrowAt?: number;
+  /** What was thrown before this has recharged: a new round began then. */
+  freshAt?: number;
 }): Throwable {
   const [localAt, setLocalAt] = useState(0);
   const [throws, setThrows] = useState(0);
   const [, tick] = useState(0);
-  const last = Math.max(localAt, o.lastThrowAt ?? 0);
+  const thrownAt = Math.max(localAt, o.lastThrowAt ?? 0), last = thrownAt > (o.freshAt ?? 0) ? thrownAt : 0;
   const readyIn = last ? Math.max(0, last + o.cooldownMs - o.now()) : 0;
 
   // Count down while it recharges.
@@ -147,7 +149,7 @@ export function GrenadeWarning({ start }: { start: number }) {
 }
 
 /** The grenade's throw: the G key, the pin and the throw, recharging after every throw. */
-export function useGrenade(o: { canThrow: () => boolean; onThrow: () => void; now: () => number; lastThrowAt?: number }): Throwable {
+export function useGrenade(o: { canThrow: () => boolean; onThrow: () => void; now: () => number; lastThrowAt?: number; freshAt?: number }): Throwable {
   return useThrowable({ ...o, cooldownMs: GRENADE.cooldownMs, key: 'KeyG', sound: sfx.grenadeThrow });
 }
 

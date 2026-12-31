@@ -44,6 +44,8 @@ export class Recorder {
   state: State = 'waiting';
   /** Which of SIZES it's recording at. */
   size = 0;
+  /** Between rounds there's nothing to film, and the phone is busy with the replay. */
+  resting = false;
   private video: HTMLVideoElement;
   private pipeline: PeoplePipeline;
   private zoom: () => number;
@@ -116,7 +118,7 @@ export class Recorder {
 
   private capture() {
     const now = performance.now(), { video, encoder, canvas } = this;
-    if (this.stopped || !encoder || encoder.state !== 'configured' || now - this.lastAt < MIN_GAP_MS || encoder.encodeQueueSize > MAX_WAITING) return;
+    if (this.stopped || this.resting || !encoder || encoder.state !== 'configured' || now - this.lastAt < MIN_GAP_MS || encoder.encodeQueueSize > MAX_WAITING) return;
     if (!video.videoWidth || video.readyState < 2) return;
     this.lastAt = now;
     const c = cropOf(video.videoWidth, video.videoHeight, this.zoom());

@@ -118,7 +118,7 @@ export function Sure({ children, sure, onSure, icon, disabled }: { children: str
     const t = setTimeout(() => setAsked(false), 5000);
     return () => clearTimeout(t);
   }, [asked]);
-  return <button type="button" className="btn btn-danger" disabled={disabled} onClick={() => (asked ? onSure() : setAsked(true))}>{icon}{asked ? sure : children}</button>;
+  return <button type="button" className="btn btn-danger" data-asked={asked || undefined} disabled={disabled} aria-label={asked ? sure : children} onClick={() => (asked ? onSure() : setAsked(true))}>{icon}<span>{asked ? sure : children}</span></button>;
 }
 
 function Manage() {

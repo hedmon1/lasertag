@@ -88,7 +88,7 @@ describe('the recharge', () => {
 
 describe('the database rules agree', () => {
   it('enforce the same recharge and range', () => {
-    expect(flashRules['.validate']).toContain(`child('lastFlashAt').val() + ${FLASH.cooldownMs})`);
+    expect(flashRules['.validate']).toContain(`child('lastFlashAt').val() + ${FLASH.cooldownMs} ||`);
     expect(flashRules.dist['.validate']).toBe(`newData.isNumber() && newData.val() >= 0 && newData.val() <= ${FLASH.rangeM}`);
   });
 

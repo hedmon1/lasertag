@@ -34,7 +34,7 @@ export function FlashbangIcon({ className }: { className?: string }) {
 }
 
 /** The flashbang's throw: the F key, the pin and the bang, recharging after every throw. */
-export function useFlashbang(o: { canThrow: () => boolean; onThrow: () => void; now: () => number; lastThrowAt?: number }): Throwable {
+export function useFlashbang(o: { canThrow: () => boolean; onThrow: () => void; now: () => number; lastThrowAt?: number; freshAt?: number }): Throwable {
   return useThrowable({ ...o, cooldownMs: FLASH.cooldownMs, key: 'KeyF', sound: sfx.flashThrow });
 }
 

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SafeSearch } from '../../functions/src/look.ts';
-import { RULES_VERSION, rankOf, type ClipCard, type ClipsRequest, type PostRequest } from '../../src/clips/api.ts';
+import { RULES_VERSION, dayRankOf, rankOf, type ClipCard, type ClipsRequest, type PostRequest } from '../../src/clips/api.ts';
 
 const PROJECT = 'demo-laser-tag';
 const DB = `http://127.0.0.1:9000`, AUTH = 'http://127.0.0.1:9099';
@@ -122,7 +122,7 @@ export async function kill(over: { at?: number } = {}) {
 export async function clipUp(author: Account, over: Partial<ClipCard> = {}) {
   const [shooter, target] = await Promise.all([phone(), phone()]);
   const id = shotId(), at = Date.now(), file = `file${id}`;
-  const card: ClipCard = { by: author.uid, name: 'Ann', caption: 'Payback', at, secs: 8, votes: 0, comments: 0, rank: rankOf(at, 0), file, ...over };
+  const card: ClipCard = { by: author.uid, name: 'Ann', caption: 'Payback', at, secs: 8, votes: 0, comments: 0, rank: rankOf(at, 0), day: dayRankOf(at, 0), file, ...over };
   await write(`clips/public/${id}`, card);
   await write(`clips/private/${id}`, { state: 'live', at, author: author.uid, shooter: shooter.uid, target: target.uid });
   await write(`clips/people/${author.uid}/posts/${id}`, 'live');

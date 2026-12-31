@@ -275,11 +275,54 @@ p { margin: 0; }
 }
 .play, .extras { display: flex; flex-direction: column; gap: 12px; padding-right: 6px; }
 @media (orientation: landscape) and (min-width: 560px) {
-  .page.fit.home { grid-template-areas: 'cab play' 'ext play'; grid-template-rows: minmax(100px, 1fr) auto; row-gap: 14px; }
+  .page.fit.home { grid-template-areas: 'cab play' 'ext play' 'cue cue'; grid-template-rows: minmax(100px, 1fr) auto auto; row-gap: 14px; }
   .page.fit > .cabinet { grid-area: cab; max-height: none; }
   .play { grid-area: play; justify-content: center; }
   .extras { grid-area: ext; }
 }
+/* The first screen, and under it the buildings (ui/showcase). They scroll together. */
+.home-scroll { position: relative; z-index: 1; height: 100dvh; overflow: hidden auto; overscroll-behavior: contain; scroll-snap-type: y proximity; scrollbar-width: none; }
+.home-scroll::-webkit-scrollbar { display: none; }
+.home-scroll > .page.fit { height: auto; min-height: 100dvh; overflow: visible; scroll-snap-align: start; padding-bottom: calc(4px + var(--safe-bottom)); }
+.cue { align-self: center; justify-self: center; grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-height: 40px; margin: -8px 0 0; padding: 0 16px; appearance: none; background: none; border: 0; color: var(--yellow); font: 10px/1 var(--pixel); text-transform: uppercase; text-shadow: 2px 2px 0 var(--ink); cursor: pointer; }
+.cue svg { width: 18px; height: 18px; stroke-width: 3; stroke-linecap: square; animation: cue 1.2s steps(3) infinite alternate; }
+@keyframes cue { from { translate: 0 -3px; } to { translate: 0 3px; } }
+.show-wait { height: 100dvh; }
+.show { position: relative; }
+.show-stop { position: absolute; left: 0; width: 1px; height: 100dvh; scroll-snap-align: start; pointer-events: none; }
+.show-pin { position: sticky; top: 0; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; padding: calc(10px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left)); }
+/* The clip, laid flat onto the building's screen. The canvas over it has a hole there. */
+.show-screen { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: var(--ink); pointer-events: none; }
+.show-screen :is(video, img), .show-screen .replay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.show-pin > canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.show.flat .show-pin > canvas { display: none; }
+.show.flat .show-screen { box-shadow: 0 0 0 5px var(--ink), 0 0 0 10px var(--magenta); }
+.show-bar { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-right: 6px; }
+.show-bar h2 { margin: 0; font-size: 14px; color: var(--text); text-shadow: 3px 3px 0 var(--ink); }
+.show-room { flex: 1 1 0; min-height: 0; margin: 4px 0; }
+/* All in one place: the tallest makes the room for it, so nothing jumps between them. */
+.show-sides { position: relative; flex: none; display: grid; justify-items: center; }
+.show-side { grid-area: 1 / 1; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 6px; opacity: 0; translate: 0 14px; transition: opacity 160ms steps(3), translate 160ms steps(3); }
+.show-side[data-on] { opacity: 1; translate: 0 0; transition-delay: 120ms; }
+.show-who { display: flex; align-items: baseline; gap: 10px; line-height: 1.1; min-width: 0; }
+.show-who b { font: 13px/1.4 var(--pixel); color: var(--cyan); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.show-who small { flex: none; font-size: 18px; color: var(--faint); }
+.show-say { min-height: 2.2em; font-size: 23px; line-height: 1.1; overflow-wrap: anywhere; }
+.show-say small { display: block; font-size: 19px; color: var(--muted); }
+.show-acts { display: flex; gap: 12px; margin: 4px 6px 0 0; }
+.show-acts .btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 8px 8px 6px; font-size: 10px; white-space: nowrap; }
+.show-dots { position: absolute; right: calc(9px + var(--safe-right)); top: 42%; display: flex; flex-direction: column; gap: 9px; }
+.show-dots i { width: 8px; height: 8px; background: var(--line); border: 2px solid var(--ink); box-sizing: content-box; }
+.show-dots i[data-on] { background: var(--yellow); }
+@media (orientation: landscape) and (min-width: 560px) {
+  .home-scroll > .page.fit { padding-bottom: max(4px + var(--safe-bottom), (100dvh - 660px) / 2); }
+  .show-pin { display: grid; grid-template: 'room .' 1fr 'room bar' auto 'room sides' auto 'room .' 1.2fr / minmax(0, 1fr) minmax(0, 1fr); row-gap: 14px; column-gap: 24px; padding-block: calc(12px + var(--safe-top)) calc(12px + var(--safe-bottom)); padding-inline: max(16px + var(--safe-left), (100vw - 1000px) / 2) max(30px + var(--safe-right), (100vw - 1000px) / 2); }
+  .show-room { grid-area: room; margin: 2dvh 0; }
+  .show-bar { grid-area: bar; }
+  .show-sides { grid-area: sides; }
+  .show-side { gap: 10px; max-width: none; }
+}
+
 .marquee {
   display: flex;
   flex-direction: column;
@@ -732,6 +775,15 @@ button.clip-screen { appearance: none; cursor: pointer; }
 .clip-view { display: grid; grid-template: 'screen' auto 'about' auto 'share' auto 'row' auto 'hint' auto / minmax(0, 1fr); align-items: center; gap: 14px; }
 .clip-view > .clip-screen { grid-area: screen; justify-self: center; height: clamp(222px, 100dvh - 490px - var(--safe-top) - var(--safe-bottom), 560px); }
 .clip-view > .clip-side { grid-area: about; gap: 6px; }
+/* Save or Delete, beside the words. Where that's narrow, only its picture, until Delete asks. */
+.clip-view > .clip-about { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; margin-right: 6px; }
+.clip-about > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.clip-about .btn { flex: none; min-width: 46px; padding: 8px 10px; }
+@media (orientation: portrait) and (max-height: 650px), (orientation: landscape) and (max-height: 480px) {
+  .clip-about .btn:not([data-asked]) span { display: none; }
+  .clip-view > .clip-about:has([data-asked]) { flex-direction: column; align-items: stretch; }
+  .clip-about:has([data-asked]) > div { display: none; }
+}
 .clip-actions { grid-area: share; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; margin-right: 6px; }
 .clip-actions .btn { min-height: 46px; padding: 8px 6px; font-size: 10px; white-space: nowrap; }
 @media (orientation: portrait) and (max-height: 650px) {
@@ -746,6 +798,8 @@ button.clip-screen { appearance: none; cursor: pointer; }
 .clip-row button { appearance: none; flex: none; width: 72px; padding: 0; overflow: hidden; background: var(--panel-2); color: var(--text); border: 3px solid var(--ink); cursor: pointer; }
 .clip-row button[aria-pressed='true'] { outline: 3px solid var(--magenta); }
 .clip-row img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.clip-row button { position: relative; }
+.clip-row svg { position: absolute; right: 3px; top: 3px; width: 22px; height: 22px; padding: 2px; fill: var(--ink); color: var(--ink); background: var(--lime); }
 .clip-row span { display: block; padding: 5px 4px 3px; font-size: 17px; line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (orientation: landscape) and (min-width: 560px) {
   .clip-view { grid-template: 'screen about' auto 'screen share' auto 'screen row' auto 'screen hint' 1fr / auto minmax(0, 1fr); align-items: start; column-gap: 20px; }
@@ -1202,20 +1256,52 @@ button.hud-chip::before, a.hud-chip::before { content: ''; position: absolute; i
   .cover.down .kicker { align-self: start; grid-row: 4; }
   .cover.down .killcam { grid-area: 1 / 1 / 5 / 2; align-self: center; width: min(62dvh, 240px); }
 }
+/* The break after a kill, for whoever got it: the replay fills the screen, with the words and the
+   buttons over its edges. Sideways they go beside it. The clip's own words are in its middle. */
+.break { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 12px; padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(14px + var(--safe-left)); text-align: center; }
+.break.playing { background: var(--bg); }
+.replay { background: var(--bg); }
+.replay :is(canvas, img) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+.replay:not([data-on]) canvas { visibility: hidden; }
+.break > .replay { position: absolute; inset: 0; }
+.break-top, .break-acts { position: relative; width: min(100%, 360px); display: flex; flex-direction: column; gap: 10px; }
+.break-top { padding: 3px 0 0; }
+.break-top .title { font: 14px/1.4 var(--pixel); min-height: 40px; display: grid; place-items: center; margin: 0 48px; text-transform: uppercase; color: var(--lime); text-shadow: 3px 3px 0 var(--ink); }
+.break .versus { background: rgba(5, 4, 15, 0.82); }
+.break-acts .row { align-items: stretch; margin-right: 6px; }
+.break-acts .btn { flex: 1 1 0; min-width: 0; min-height: 54px; padding: 8px 8px 6px; font-size: 11px; }
+.break-acts .kicker { align-self: center; padding: 6px 10px 4px; background: rgba(5, 4, 15, 0.82); }
+.break .duel-menu { position: absolute; z-index: 1; top: calc(10px + var(--safe-top)); left: calc(12px + var(--safe-left)); }
+.break-on { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn b.num { font-weight: 400; }
+/* The one who was hit has the photo, and the same Continue. */
+.down-on { display: flex; flex-direction: column; gap: 14px; width: min(100%, 320px); }
+/* You can see where you're going while it counts. */
+.cover.count { background: rgba(11, 10, 31, 0.5); }
+.cover.count .versus { align-self: center; width: min(100%, 320px); }
+@media (orientation: landscape) and (min-width: 560px) {
+  .break { display: grid; grid-template: 'replay words' 1fr 'replay acts' 1fr / calc((100dvh - 20px) * 0.5625) minmax(0, 330px); justify-content: center; column-gap: 26px; row-gap: 16px; padding-block: 10px; }
+  .break > .replay { position: relative; inset: auto; grid-area: replay; align-self: stretch; }
+  .break-top { grid-area: words; align-self: end; }
+  .break-top .title { margin: 0; min-height: 0; font-size: 16px; }
+  .break-acts { grid-area: acts; align-self: start; }
+  .cover.down .down-on { align-self: start; grid-row: 4; gap: 12px; }
+}
 /* A duel's covers: the count, and the result with Ready under it. The menu stays in reach. */
 .cover .duel-menu { position: absolute; top: calc(10px + var(--safe-top)); left: calc(12px + var(--safe-left)); }
 .duel-words { display: flex; flex-direction: column; align-items: center; gap: 16px; width: min(100%, 340px); }
 .duel-words .btn { align-self: stretch; }
 .duel-how { font-size: 26px; line-height: 1.1; }
 .duel-how b { font: 18px/1 var(--pixel); color: var(--lime); text-shadow: 3px 3px 0 var(--ink); }
-.duel-score { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-self: stretch; background: var(--shade); border: 4px solid var(--ink); }
-.duel-score > span { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; padding: 9px 10px 7px; }
-.duel-score > span + span { border-left: 4px solid var(--ink); }
-.duel-score i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.duel-score b { font: 18px/1 var(--pixel); }
-.duel-score .mine { color: var(--lime); }
-.duel-score .theirs { color: var(--magenta); }
+.versus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-self: stretch; background: var(--shade); border: 4px solid var(--ink); }
+.versus > span { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; padding: 9px 10px 7px; }
+.versus > span + span { border-left: 4px solid var(--ink); }
+.versus i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.versus b { font: 18px/1 var(--pixel); }
+.versus .mine { color: var(--lime); }
+.versus .theirs { color: var(--magenta); }
 .cover.duel .killcam { width: min(46vw, 24dvh, 240px); }
+.replay.small { position: relative; flex: none; height: clamp(170px, 100dvh - 390px, 420px); aspect-ratio: 9 / 16; border: 4px solid var(--ink); box-shadow: 6px 6px 0 var(--lime); overflow: hidden; }
 /* You see your hit land before the words come up. */
 .cover.late { animation: late 900ms steps(1, end); }
 @keyframes late { from { visibility: hidden; } to { visibility: visible; } }
@@ -1227,6 +1313,7 @@ button.hud-chip::before, a.hud-chip::before { content: ''; position: absolute; i
   .cover.duel.down { display: flex; text-align: center; }
   .cover.duel.with-photo { flex-direction: row; gap: 28px; }
   .cover.duel .killcam { width: min(52dvh, 220px); }
+  .replay.small { height: calc(100dvh - 60px); }
   .cover.duel .big { font-size: 64px; }
   .duel-words { gap: 11px; }
   .duel-call { top: 25%; }

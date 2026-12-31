@@ -20,8 +20,10 @@ export class Film {
   private before: VideoFrame | null = null;
   private after: VideoFrame | null = null;
 
-  constructor(footage: Footage) {
+  /** `from`: nothing before this will be asked for (ms), so it needn't be opened. */
+  constructor(footage: Footage, from = -Infinity) {
     this.footage = footage;
+    this.fed = Math.max(0, footage.chunks.findLastIndex((c) => c.key && c.at <= from));
     this.decoder = new VideoDecoder({
       output: (frame) => {
         this.opened.push(frame);

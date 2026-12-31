@@ -3,7 +3,7 @@ import { Check, Eye, LogOut, Pencil, Play, QrCode, Share2, SlidersHorizontal, Sw
 import type { GameView } from '../net/useGame.ts';
 import { SEATS, renamePlayer, setGun, setMode, setRules, startGame } from '../net/game.ts';
 import { DUEL } from '../game/duel.ts';
-import { isDuel, type GameMode } from '../game/rules.ts';
+import { isDuel, type GameMode, type GameRules } from '../game/rules.ts';
 import { setOptOut, useClipsOpen, useOptOut } from '../clips/server.ts';
 import { peopleAI } from '../detect/people.ts';
 import { clips } from '../replay/clips.ts';
@@ -20,8 +20,18 @@ import { gun as gunById } from '../game/guns.ts';
 const LENGTHS = [5, 10, 15, 20];
 const KILL_LIMITS = [5, 10, 15, 20];
 const RESPAWNS = [5, 8, 12];
-const ROUNDS = [1, 2, 3, 5];
-const MODES: [GameMode, string][] = [['match', 'Match'], ['duel', 'Quick Draw']];
+const DUEL_ROUNDS = [1, 2, 3, 5];
+const ROUNDS_TO_WIN = [3, 5, 7, 10];
+/** Long enough for the whole replay. Continue ends it sooner. */
+const BREAKS = [10, 15, 20];
+const MODES: [GameMode, string][] = [['rounds', 'Match'], ['match', 'Nonstop'], ['duel', 'Quick Draw']];
+
+/** The game in two lines, on the button that changes it. */
+function summary({ mode, killLimit, respawnMs, durationMs }: GameRules): [string, string] {
+  if (mode === 'duel') return ['Quick Draw', `First to ${killLimit}, one hit wins`];
+  if (mode === 'rounds') return [`First to ${killLimit} rounds`, `One kill a round, ${respawnMs / 1000} s break`];
+  return [`${durationMs / 60000} min nonstop`, `${killLimit} kills to win, ${respawnMs / 1000} s respawn`];
+}
 
 export function Lobby({ code, g }: { code: string; g: GameView }) {
   const uid = g.uid!;
@@ -29,6 +39,7 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
   const me = g.players[uid];
   const isHost = meta.host === uid;
   const duel = isDuel(meta.rules);
+  const played: GameMode = meta.rules.mode ?? 'match', [title, detail] = summary(meta.rules);
   const change = isHost ? 'Change game' : 'Settings';
   const [error, setError] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
@@ -124,8 +135,8 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
         <GunTile gun={myGun} action="Change gun" href={`#/armory?back=g/${code}`} />
         <button className="tile" aria-label={change} onClick={() => setSettings(true)}>
           <span className="tile-text">
-            <span className="tile-name">{duel ? 'Quick Draw' : `${meta.rules.durationMs / 60000} min match`}</span>
-            <span className="muted">{duel ? `First to ${meta.rules.killLimit}, one hit wins` : `${meta.rules.killLimit} kills to win, ${meta.rules.respawnMs / 1000} s respawn`}</span>
+            <span className="tile-name">{title}</span>
+            <span className="muted">{detail}</span>
           </span>
           <span className="tile-action">{change}</span>
         </button>
@@ -176,18 +187,28 @@ export function Lobby({ code, g }: { code: string; g: GameView }) {
             <span className="label">Game</span>
             <div className="segmented" role="group" aria-label="Game">
               {MODES.map(([mode, name]) => (
-                <button key={mode} type="button" aria-pressed={(mode === 'duel') === duel} disabled={!isHost && (mode === 'duel') !== duel} onClick={() => isHost && (mode === 'duel') !== duel && setMode(code, mode)}>{name}</button>
+                <button key={mode} type="button" aria-pressed={mode === played} disabled={!isHost && mode !== played} onClick={() => isHost && mode !== played && setMode(code, mode)}>{name}</button>
               ))}
             </div>
           </div>
           {duel ? (
             <>
-              <Setting label="Rounds to win" unit="" values={ROUNDS} value={meta.rules.killLimit} disabled={!isHost} onPick={(v) => setRules(code, { killLimit: v })} />
+              <Setting label="Rounds to win" unit="" values={DUEL_ROUNDS} value={meta.rules.killLimit} disabled={!isHost} onPick={(v) => setRules(code, { killLimit: v })} />
               <ol className="how">
                 <li>Stand back to back and both tap Ready.</li>
                 <li>Walk {DUEL.steps} steps as the phones count, then stop.</li>
                 <li>At the horn, turn and fire. One hit wins the round, with any gun.</li>
                 <li>Fire before the horn and you lose the round.</li>
+              </ol>
+            </>
+          ) : played === 'rounds' ? (
+            <>
+              <Setting label="Rounds to win" unit="" values={ROUNDS_TO_WIN} value={meta.rules.killLimit} disabled={!isHost} onPick={(v) => setRules(code, { killLimit: v })} />
+              <Setting label="Break between rounds" unit="s" values={BREAKS} value={meta.rules.respawnMs / 1000} disabled={!isHost} onPick={(v) => setRules(code, { respawnMs: v * 1000 })} />
+              <ol className="how">
+                <li>One kill ends the round, and both of you stop.</li>
+                <li>Whoever got it sees the replay and can save it.</li>
+                <li>If you both tap Continue, the next round starts sooner.</li>
               </ol>
             </>
           ) : (

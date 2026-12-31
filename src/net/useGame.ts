@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { onValue, ref } from 'firebase/database';
 import { currentUser, database, watchServerTime } from './firebase.ts';
 import { roundsOf, type DuelRound } from '../game/duel.ts';
+import type { Onward } from '../game/rounds.ts';
 import type { FlashRecord, Meta, Players, ShotRecord } from './game.ts';
 
 export interface GameView {
@@ -14,6 +15,8 @@ export interface GameView {
   flashes: FlashRecord[];
   /** A duel's rounds, in order. */
   rounds: DuelRound[];
+  /** Who is done with the break after a kill, by its shot. */
+  onward: Record<string, Onward>;
   /** False until the players list loads with this device in it. */
   isMember: boolean;
   membershipKnown: boolean;
@@ -27,7 +30,23 @@ export function useUid(): { uid: string | null; error: string | null } {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     watchServerTime();
-    currentUser().then((u) => setUid(u.uid), (e) => setError(`Could not sign in: ${e?.message ?? e}`));
+    let again = 0, gone = false;
+    const signIn = () => currentUser().then((u) => {
+      if (gone) return;
+      setUid(u.uid);
+      setError(null);
+    }, (e) => {
+      if (gone) return;
+      if (e?.code !== 'auth/network-request-failed') return setError(`Could not sign in: ${e?.message ?? e}`);
+      // Keeps trying by itself: the iPhone app has no reload button.
+      setError('No internet connection. Trying again.');
+      again = window.setTimeout(signIn, 3000);
+    });
+    signIn();
+    return () => {
+      gone = true;
+      clearTimeout(again);
+    };
   }, []);
   return { uid, error };
 }
@@ -40,6 +59,7 @@ export function useGame(code: string): GameView {
   const [shotsMap, setShotsMap] = useState<Record<string, Omit<ShotRecord, 'id'>>>({});
   const [flashMap, setFlashMap] = useState<Record<string, Omit<FlashRecord, 'id'>>>({});
   const [duelMap, setDuelMap] = useState<unknown>(null);
+  const [onward, setOnward] = useState<Record<string, Onward>>({});
   const [isMember, setIsMember] = useState(false);
   const [membershipKnown, setMembershipKnown] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +113,11 @@ export function useGame(code: string): GameView {
     return onValue(ref(database(), `games/${code}/duel`), (s) => setDuelMap(s.val()), () => setDuelMap(null));
   }, [uid, code, isMember, tick]);
 
+  useEffect(() => {
+    if (!uid || !isMember) return;
+    return onValue(ref(database(), `games/${code}/next`), (s) => setOnward((s.val() as Record<string, Onward>) ?? {}), () => setOnward({}));
+  }, [uid, code, isMember, tick]);
+
   const shots = useMemo(
     () => Object.entries(shotsMap).map(([id, s]) => ({ id, ...s })).sort((a, b) => a.at - b.at),
     [shotsMap],
@@ -106,7 +131,7 @@ export function useGame(code: string): GameView {
   const rounds = useMemo(() => roundsOf(duelMap), [duelMap]);
 
   return {
-    uid, meta, metaLoaded, players, shots, flashes, rounds, isMember, membershipKnown,
+    uid, meta, metaLoaded, players, shots, flashes, rounds, onward, isMember, membershipKnown,
     error: authError ?? error,
     refresh: () => setTick((t) => t + 1),
   };

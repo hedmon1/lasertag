@@ -3,6 +3,7 @@
 // How the app looks and feels on a phone still has to be checked on one.
 //
 //   - the finished build plays without the internet: the AI comes from inside the app
+//   - opened without a connection, it says so and signs in once there is one
 //   - links, the QR code and the Clips button go to the website, never to the app's own address
 //   - a clip is shared through iOS as a real MP4, and there's no Post button (no Google sign-in here)
 //   - the screen is kept on during a match, and let go of after it
@@ -78,8 +79,16 @@ async function built(video) {
   try {
     const own = [];
     page.on('request', (r) => own.push(new URL(r.url()).pathname));
+    // Opened without a connection, which then comes back.
+    const signIn = (url) => url.port === '9099';
+    await page.route(signIn, (route) => route.abort());
     await page.goto(`http://127.0.0.1:${BUILT}/`);
     await page.getByRole('link', { name: 'Practice' }).waitFor();
+    const noConnection = page.getByText('No internet connection. Trying again.');
+    const told = await noConnection.waitFor({ timeout: 15000 }).then(() => true, () => false);
+    await page.unroute(signIn);
+    const back = await noConnection.waitFor({ state: 'detached', timeout: 15000 }).then(() => true, () => false);
+    check(told && back, `Opened offline, it says so and carries on once there's a connection (${told ? 'said so' : 'said nothing'}, ${back ? 'carried on' : 'stuck'})`);
     await page.goto(`http://127.0.0.1:${BUILT}/#/range`);
     // Practice and matches use the same AI; this screen has its numbers.
     const ai = await page.waitForFunction(() => { const t = document.querySelector('[data-testid="range-stats"]')?.innerText ?? ''; return /AI (GPU|CPU)/.test(t) && /[1-9]\d* checks/.test(t); }, null, { timeout: 40000 }).then(() => true, () => false);
@@ -128,6 +137,8 @@ async function played(personVideo, emptyVideo) {
       await A.getByTestId('fire').dispatchEvent('pointerdown');
       await A.waitForTimeout(550);
     }
+    check(await A.getByTestId('round-won').locator('[data-on]').waitFor({ timeout: 6000 }).then(() => true, () => false), 'The replay plays right after the kill');
+    await A.getByRole('button', { name: 'Scoreboard' }).click();
     await A.getByTestId('scoreboard').waitFor({ timeout: 8000 });
     check(!!(await asked(A, 'KeepAwake.allowSleep')), 'It may turn off again after it');
     await A.getByTestId('clip-video').first().waitFor({ timeout: 45000 });

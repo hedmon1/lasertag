@@ -58,3 +58,13 @@ export function formatClock(ms: number): string {
   const m = Math.floor(total / 60), s = total % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
+
+/** Both scores, side by side. */
+export function Versus({ mine, theirs, them }: { mine: number; theirs: number; them: string }) {
+  return (
+    <div className="versus" data-testid="versus">
+      <span>You <b className="num mine">{mine}</b></span>
+      <span><i>{them}</i> <b className="num theirs">{theirs}</b></span>
+    </div>
+  );
+}

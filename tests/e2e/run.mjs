@@ -15,18 +15,20 @@
 //   In another, Ann wins on her first kill: the match lingers a second, the replay of it is made
 //   on her scoreboard, and the saved video is checked with ffprobe (clips.mjs).
 //
-//   In another, they play a Quick Draw duel (duel.mjs).
+//   Those are Nonstop games. In another they play in rounds, with the replay and the break after
+//   every kill (rounds.mjs), and in another a Quick Draw duel (duel.mjs).
 //
 //   In another, both film each other, turn their phones mid-match, and one reloads (turn.mjs).
 //
 //   When those are done, and with the clips page open: Ann posts her clip, and Bob finds out, watches
-//   it, comments and removes it (feed.mjs). It runs alone, because the open page changes the menus.
+//   it, comments and removes it (feed.mjs). Then the buildings under the home page, with the day's top
+//   clips on them, and voting there (home.mjs). Those two run alone, because the open page changes the menus.
 //
 //   In a third game, every menu and the match screen are checked at six screen sizes, and in a
 //   fourth, Practice and the Range test, with both Fire buttons and how the gun moves (screens.mjs).
 //
 // The games share nothing, so three run at a time (AT_ONCE); each prints its own report. To run only
-// some of them: E2E=screens npm run test:e2e (or main, headshots, clips, duel, turn, practice, feed; commas for several).
+// some of them: E2E=screens npm run test:e2e (or main, headshots, clips, rounds, duel, turn, practice, feed, home; commas for several).
 //
 // Run with `npm run test:e2e` (starts the emulators around this script).
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -39,7 +41,9 @@ import { makeVideo } from './make-video.mjs';
 import { clipMatch, saveSticker } from './clips.mjs';
 import { duelMatch } from './duel.mjs';
 import { turnMatch } from './turn.mjs';
+import { roundsMatch } from './rounds.mjs';
 import { feedMatch } from './feed.mjs';
+import { homeMatch } from './home.mjs';
 import { gunInView, misfits, practiceMatch, screensMatch, scoreboardParts } from './screens.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -124,9 +128,10 @@ async function pickGun(page, name) {
   await page.getByText('Lobby').waitFor({ timeout: 8000 });
 }
 
-/** The host opens Settings, sets the respawn time to 5 s and closes it. */
+/** The host opens Settings, picks Nonstop with a 5 s respawn, and closes it. */
 async function quickRespawn(page) {
   await page.getByRole('button', { name: 'Change game' }).click();
+  await page.getByRole('button', { name: 'Nonstop' }).click();
   await page.getByRole('group', { name: 'Respawn time' }).getByRole('button', { name: '5 s' }).click();
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByText('5 s respawn').waitFor({ timeout: 5000 });
@@ -235,6 +240,7 @@ async function main() {
       ['headshots', headVideo, emptyVideo, headshotMatch],
       ['screens', emptyVideo, emptyVideo, (A, B) => screensMatch(A, B, { app: APP, check, say })],
       ['clips', personVideo, emptyVideo, (A, B) => clipMatch(A, B, { app: APP, check, say, startMatch })],
+      ['rounds', personVideo, personVideo, (A, B) => roundsMatch(A, B, { app: APP, check, say, out })],
       ['duel', personVideo, emptyVideo, (A, B) => duelMatch(A, B, { app: APP, check, say, out })],
       ['turn', emptyVideo, emptyVideo, (A, B, phones) => turnMatch(A, B, { app: APP, check, say, out, startMatch, pickGun, saveSticker, phones })],
       ['practice', personVideo, emptyVideo, (A, B) => practiceMatch(A, B, { app: APP, check, say })],
@@ -249,6 +255,7 @@ async function main() {
     };
     await Promise.all(Array.from({ length: AT_ONCE }, table));
     if (!only || only.includes('feed')) await match('feed', personVideo, emptyVideo, (A, B) => feedMatch(A, B, { app: APP, check, say, out, startMatch }));
+    if (!only || only.includes('home')) await match('home', emptyVideo, emptyVideo, (A, B, phones) => homeMatch(A, B, { app: APP, check, say, out, phones }));
   } finally {
     vite.kill();
   }

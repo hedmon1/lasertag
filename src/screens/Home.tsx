@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { CircleQuestionMark, Clapperboard, Crosshair, Eye, Footprints, LogIn, Plus, Ruler, Target, Timer, UserRound, Users } from 'lucide-react';
+import { Suspense, lazy, useEffect, useRef, useState, type ComponentType, type RefObject } from 'react';
+import { ChevronDown, CircleQuestionMark, Clapperboard, Crosshair, Eye, Footprints, LogIn, Plus, Ruler, Target, Timer, UserRound, Users } from 'lucide-react';
 import { useClipsOpen } from '../clips/server.ts';
 import { cleanName, isGameCode, joinGame, normalizeCode, readMeta } from '../net/game.ts';
 import { usingEmulators } from '../net/firebase.ts';
@@ -11,10 +11,14 @@ import { AttractScene, ControlDeck } from '../ui/Arcade.tsx';
 import { GunTile } from '../ui/GunTile.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { StarringNotice } from '../ui/Starring.tsx';
-import { webPage } from '../native.ts';
+import { IN_APP, webPage } from '../native.ts';
 import { savedGun } from '../ui/loadout.ts';
 import { askForMotion } from '../ui/viewmodel/motion.ts';
 import { gun as gunById } from '../game/guns.ts';
+
+// The 3D library comes with it, so it loads once the first screen is there.
+// Without it, the page just ends there.
+const Showcase = lazy<ComponentType<{ scroller: RefObject<HTMLElement | null> }>>(() => import('../ui/showcase/Showcase.tsx').then((m) => ({ default: m.Showcase }), () => ({ default: () => null })));
 
 export function Home() {
   const { uid, name, setName, nameOk, creating, create, error, setError } = useNewGame();
@@ -22,6 +26,12 @@ export function Home() {
   const [joining, setJoining] = useState(false);
   const [help, setHelp] = useState(false);
   const clipsOpen = useClipsOpen();
+  const scroller = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setMore(true), 600);
+    return () => clearTimeout(t);
+  }, []);
   const [equipped] = useState(() => gunById(savedGun()));
 
   async function onJoin() {
@@ -48,6 +58,7 @@ export function Home() {
   }
 
   return (
+    <div className="home-scroll" ref={scroller} onScroll={() => setMore(true)}>
     <main className="page fit home">
       {/* Takes whatever height is left: just the title on a small phone, the whole cabinet on a tall one. */}
       <section className="cabinet">
@@ -110,14 +121,25 @@ export function Home() {
         </div>
       </section>
 
+      <button
+        className="cue"
+        onClick={() => {
+          setMore(true);
+          scroller.current?.scrollTo({ top: scroller.current.clientHeight, behavior: 'smooth' });
+        }}
+      >
+        {clipsOpen && !IN_APP ? 'Top clips' : 'Kill replays'}<ChevronDown aria-hidden />
+      </button>
+
       <StarringNotice />
       {help && (
         <Sheet title="How to play" tone="yellow" icon={<CircleQuestionMark />} onClose={() => setHelp(false)}>
           <ol className="steps">
             <li><span className="step-icon"><Users /></span>One player creates a game. The other joins with its 4-letter code.</li>
             <li><span className="step-icon"><Footprints /></span>Spread out. Hold your phone like a blaster, with the camera facing away from you.</li>
-            <li><span className="step-icon"><Crosshair /></span>Put the crosshair on the other player and press Fire. The AI checks that the crosshair is on a person. Enough hits and they are out for a few seconds: four with the pistol, two with the shotgun. Press Flash with them anywhere in view to white out their screen for a few seconds.</li>
-            <li><span className="step-icon"><Timer /></span>For a shorter game, the host can pick Quick Draw in the lobby: back to back, walk ten steps, turn at the horn. One hit wins the round.</li>
+            <li><span className="step-icon"><Crosshair /></span>Put the crosshair on the other player and press Fire. The AI checks that the crosshair is on a person. Enough hits and you win the round: four with the pistol, two with the shotgun. Press Flash with them anywhere in view to white out their screen for a few seconds.</li>
+            <li><span className="step-icon"><Clapperboard /></span>The replay plays right after a kill. Save it, or tap Continue. After a 10 second break, or when you both tap Continue, the next round starts. First to 5 rounds wins.</li>
+            <li><span className="step-icon"><Timer /></span>The host can pick another game in the lobby. Nonstop has no breaks: you come back after a few seconds. In Quick Draw you walk ten steps back to back and turn at the horn, and one hit wins the round.</li>
             <li><span className="step-icon"><Eye /></span>Play where only the two of you are in view: anyone under the crosshair counts as a hit.</li>
           </ol>
           <div className="row">
@@ -131,5 +153,7 @@ export function Home() {
         </Sheet>
       )}
     </main>
+    {more ? <Suspense fallback={<div className="show-wait" />}><Showcase scroller={scroller} /></Suspense> : <div className="show-wait" />}
+    </div>
   );
 }

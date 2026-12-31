@@ -17,6 +17,7 @@
     "preview": "vite preview",
     "rules": "node scripts/build-rules.mjs",
     "preview-image": "node scripts/build-preview.mjs",
+    "examples": "node scripts/build-examples.mjs",
     "icon": "node scripts/build-icon.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p functions/tsconfig.json",
     "test": "vitest run --config vitest.config.ts",

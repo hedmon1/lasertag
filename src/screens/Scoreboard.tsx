@@ -4,6 +4,7 @@ import type { GameView } from '../net/useGame.ts';
 import { playAgain } from '../net/game.ts';
 import { drawTime, resultsOf } from '../game/duel.ts';
 import { isDuel } from '../game/rules.ts';
+import { isRounds } from '../game/rounds.ts';
 import { finalKill, highlights, isTie, noHighlights, scoreboard, type Leader } from '../game/score.ts';
 import { gun as gunById } from '../game/guns.ts';
 import { roundKey } from '../replay/kill.ts';
@@ -26,7 +27,7 @@ export function Scoreboard({ code, g }: { code: string; g: GameView }) {
   const [error, setError] = useState<string | null>(null);
   const [stats, setStats] = useState(false);
   const top = rows[0];
-  const unit = duel ? ['round', 'rounds'] : ['kill', 'kills'];
+  const unit = duel || isRounds(meta.rules) ? ['round', 'rounds'] : ['kill', 'kills'];
 
   const awards = noHighlights(best) ? null : (
     <dl className="highlights">

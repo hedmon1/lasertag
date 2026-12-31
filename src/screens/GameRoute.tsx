@@ -4,7 +4,8 @@ import { useGame, useTicker, type GameView } from '../net/useGame.ts';
 import { clearKillcams, endGame, joinGame, keepPresence } from '../net/game.ts';
 import { serverNow } from '../net/firebase.ts';
 import { resultsOf } from '../game/duel.ts';
-import { isDuel } from '../game/rules.ts';
+import { isDuel, type GameRules } from '../game/rules.ts';
+import { ROUNDS, isRounds } from '../game/rounds.ts';
 import { leaderPoints, scoreboard } from '../game/score.ts';
 import { go } from '../ui/router.ts';
 import { load, save } from '../ui/storage.ts';
@@ -32,12 +33,13 @@ function isWon(g: GameView): boolean {
 
 /**
  * The winning kill's replay needs the second after it, so the match stays on screen that much
- * longer when a kill ends it. A duel stays for its last round's result. The game itself is over
- * straight away.
+ * longer when a kill ends it. With rounds it stays for the replay itself, and a duel for its last
+ * round's result. The game itself is over straight away.
  */
-const LINGER_MS = 1000, DUEL_LINGER_MS = 3500;
+const lingerFor = (rules: GameRules | undefined) => (!rules ? 0 : isRounds(rules) ? ROUNDS.finalMs : isDuel(rules) ? 3500 : 1000);
 
-function useLinger(phase: Phase | null, won: boolean, ms: number): Phase | null {
+/** What to show, and how to stop lingering. */
+function useLinger(phase: Phase | null, won: boolean, ms: number): [Phase | null, () => void] {
   const [left, setLeft] = useState(true);
   const played = useRef(false);
   if (phase === 'live') played.current = true;
@@ -47,7 +49,7 @@ function useLinger(phase: Phase | null, won: boolean, ms: number): Phase | null 
     const t = setTimeout(() => setLeft(true), ms);
     return () => clearTimeout(t);
   }, [phase, ms]);
-  return linger ? 'live' : phase;
+  return [linger ? 'live' : phase, () => setLeft(true)];
 }
 
 export function GameRoute({ code }: { code: string }) {
@@ -61,7 +63,7 @@ export function GameRoute({ code }: { code: string }) {
 
   const phase = g.meta && g.isMember ? gamePhase(g, now) : null;
   const isHost = !!g.uid && g.meta?.host === g.uid;
-  const shown = useLinger(phase, !!g.meta && isWon(g), g.meta && isDuel(g.meta.rules) ? DUEL_LINGER_MS : LINGER_MS);
+  const [shown, moveOn] = useLinger(phase, !!g.meta && isWon(g), lingerFor(g.meta?.rules));
 
   // The host's phone closes the game when time or the kill limit runs out.
   const ending = useRef(false);
@@ -83,7 +85,7 @@ export function GameRoute({ code }: { code: string }) {
     return <JoinPanel code={code} g={g} />;
   }
   if (shown === 'lobby') return <Lobby code={code} g={g} />;
-  if (shown === 'live') return <Live code={code} g={g} />;
+  if (shown === 'live') return <Live code={code} g={g} over={phase === 'over'} onScoreboard={moveOn} />;
   return <Scoreboard code={code} g={g} />;
 }
 

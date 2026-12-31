@@ -88,7 +88,7 @@ export async function post(p: Post): Promise<PostReply> {
       throw new Refused('invalid-argument', "This clip can't be posted. The picture check found something that isn't allowed.");
     }
     file = await saveFiles(made);
-    const card: ClipCard = { by: person.uid, name: person.name, caption, at: mine.at, secs: made.secs, votes: 0, comments: 0, rank: 0, file };
+    const card: ClipCard = { by: person.uid, name: person.name, caption, at: mine.at, secs: made.secs, votes: 0, comments: 0, rank: 0, day: 0, file };
     if (verdict === 'clear') await publish(id, mine, card);
     else await holdBack(id, mine, card);
     logger.info('Posted', { id, verdict, sent: p.video.length, kept: made.mp4.length });

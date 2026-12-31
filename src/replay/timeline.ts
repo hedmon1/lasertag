@@ -128,6 +128,60 @@ export function zoomAt(tl: Timeline, t: number, target: Area): Zoom {
   };
 }
 
+/** The second time the shot is shown: right up to them, and slowly closer still. Their head stays in the picture, under the score. */
+export function closeUpAt(tl: Timeline, t: number, target: Area): Zoom {
+  const k = clamp((t - tl.shotAt + KILLCAM.again) / (tl.freezeAt - tl.shotAt + KILLCAM.again), 0, 1);
+  const scale = clamp(0.8 / (target.h || 1), 1.35, 2.6) * (1 + 0.14 * k);
+  const edge = 0.5 / scale;
+  return { scale, x: clamp(target.x + target.w / 2, edge, 1 - edge), y: clamp(target.y + target.h * 0.36, edge, 1 - edge) };
+}
+
+// ---------- the killcam ----------
+
+/**
+ * Right after a kill it's played live, like the end of a fight on TV: the run-up and the shot, then
+ * the shot again from close up and slower still, which ends on the freeze frame. In clip seconds.
+ */
+export const KILLCAM = {
+  /** The first time starts this long before it slows down, and is cut this long after the shot. */
+  runUp: 1.3,
+  past: 0.9,
+  /** The second time starts this long before the shot, at this speed. */
+  again: 0.9,
+  speed: 0.75,
+};
+
+/** A part of the clip, played at `speed`. */
+export interface Take {
+  from: number;
+  to: number;
+  speed: number;
+  close: boolean;
+}
+
+export function takesOf(tl: Timeline): Take[] {
+  return [
+    { from: Math.max(0, tl.slowAt - KILLCAM.runUp), to: Math.min(tl.freezeAt, tl.shotAt + KILLCAM.past), speed: 1, close: false },
+    { from: Math.max(0, tl.shotAt - KILLCAM.again), to: tl.freezeAt, speed: KILLCAM.speed, close: true },
+  ];
+}
+
+const lengthOf = (t: Take) => (t.to - t.from) / t.speed;
+/** How long they take together (s), up to the freeze frame. */
+export const takesLength = (takes: Take[]) => takes.reduce((sum, t) => sum + lengthOf(t), 0);
+
+/** What is on `s` seconds in: which take, and which moment of the clip. After the last it stays on the freeze frame. */
+export function takeAt(takes: Take[], s: number): { n: number; t: number; /** Seconds since this take began. */ since: number } {
+  let start = 0;
+  for (const [n, take] of takes.entries()) {
+    const long = lengthOf(take);
+    if (s < start + long) return { n, t: take.from + (s - start) * take.speed, since: s - start };
+    start += long;
+  }
+  const last = takes.length - 1;
+  return { n: last, t: takes[last].to + (s - start), since: s - start + lengthOf(takes[last]) };
+}
+
 /** The upright 9:16 middle of a camera picture, as big as fits, `zoom` times closer. */
 export function cropOf(width: number, height: number, zoom: number): Area {
   const shape = CLIP.width / CLIP.height;

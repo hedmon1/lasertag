@@ -8,7 +8,7 @@ afterAll(teardown);
 beforeEach(reset);
 
 const G = 'games/ABCD';
-const card = (at: number) => ({ by: 'g1', name: 'Annie', caption: 'Payback', at, secs: 8, votes: 0, comments: 0, rank: at, file: 'abc' });
+const card = (at: number) => ({ by: 'g1', name: 'Annie', caption: 'Payback', at, secs: 8, votes: 0, comments: 0, rank: at, day: at, file: 'abc' });
 
 describe('kills', () => {
   const kill = (by: string, target: string, over = {}) => ({ by, target, at: TS, ...over });
@@ -64,6 +64,7 @@ describe('the clips page', () => {
     await fill();
     for (const who of [null, 'ann']) {
       const top = await db(who).ref('clips/public').orderByChild('rank').limitToLast(30).get();
+      await assertSucceeds(db(who).ref('clips/public').orderByChild('day').limitToLast(3).get());
       expect(Object.keys(top.val())).toHaveLength(2);
       await assertSucceeds(db(who).ref('clips/public').orderByChild('at').limitToLast(10).get());
       await assertSucceeds(db(who).ref('clips/public/c1').get());

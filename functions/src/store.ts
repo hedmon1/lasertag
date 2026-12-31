@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { getDatabase, type Reference } from 'firebase-admin/database';
 import { getStorage } from 'firebase-admin/storage';
 import { logger } from 'firebase-functions';
-import { rankOf, type ClipCard, type ClipComment, type ClipState, type ReportReason, type ReviewItem } from '../../src/clips/api.ts';
+import { dayRankOf, rankOf, type ClipCard, type ClipComment, type ClipState, type ReportReason, type ReviewItem } from '../../src/clips/api.ts';
 import type { MadeClip } from './video.ts';
 
 /** What only the server sees of a clip: clips/private/{id}. It stays after the clip is gone, so the same kill can't be posted again. */
@@ -73,7 +73,7 @@ export async function deleteFiles(name: string | undefined) {
 export async function publish(id: string, p: PrivateClip, card: ClipCard) {
   const now = Date.now();
   await write({
-    [`public/${id}`]: { ...card, at: now, rank: rankOf(now, card.votes) },
+    [`public/${id}`]: { ...card, at: now, rank: rankOf(now, card.votes), day: dayRankOf(now, card.votes) },
     [`private/${id}/state`]: 'live',
     [`private/${id}/card`]: null,
     [`people/${p.author}/posts/${id}`]: 'live',
@@ -153,7 +153,7 @@ export async function count(id: string, add: { votes?: number; comments?: number
   const { snapshot } = await at(`public/${id}`).transaction((c: ClipCard | null) => {
     if (c === null) return null;
     const votes = Math.max(0, c.votes + (add.votes ?? 0));
-    return { ...c, votes, comments: Math.max(0, c.comments + (add.comments ?? 0)), rank: rankOf(c.at, votes) };
+    return { ...c, votes, comments: Math.max(0, c.comments + (add.comments ?? 0)), rank: rankOf(c.at, votes), day: dayRankOf(c.at, votes) };
   });
   return snapshot.exists();
 }

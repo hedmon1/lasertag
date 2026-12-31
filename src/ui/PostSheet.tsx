@@ -1,7 +1,7 @@
 // Posting one of your clips: what goes up, who hears about it, and then the link to it.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Eye, Pencil, Send, Share2, Upload } from 'lucide-react';
-import type { PostReply } from '../clips/api.ts';
+import { LIMITS, type PostReply } from '../clips/api.ts';
 import { hasJoined, useAccount } from '../clips/account.ts';
 import { ClipsError, postClip } from '../clips/server.ts';
 import { clips, type Clip } from '../replay/clips.ts';
@@ -22,8 +22,8 @@ const usePosted = () =>
 
 export function PostButton({ clip, open }: { clip: Clip; open: (id: string) => void }) {
   const up = usePosted()[clip.kill.id];
-  // Without a video there's nothing to post.
-  if (clip.state === 'none') return null;
+  // Without a video there's nothing to post, and the server only takes kills from the last day.
+  if (clip.state === 'none' || (!up && Date.now() - clip.kill.when > LIMITS.killAgeMs)) return null;
   return <button className="btn btn-post" onClick={() => open(clip.kill.id)}>{up ? <Eye /> : <Upload />}{up ? 'Posted' : 'Post'}</button>;
 }
 

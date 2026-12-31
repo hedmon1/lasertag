@@ -153,7 +153,7 @@ export async function clipMatch(A, B, { app, check, say, startMatch }) {
   await A.getByRole('button', { name: 'Close' }).click();
   await A.evaluate(() => { navigator.canShare = undefined; });
   await A.locator('.clip-card > .clip-screen').click();
-  const [download] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('dialog').getByRole('link', { name: 'Save' }).click()]);
+  const [download] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('dialog').getByRole('link', { name: 'Download' }).click()]);
   const file = join(out, 'final-kill.mp4');
   await download.saveAs(file);
   await A.getByRole('button', { name: 'Close' }).click();
@@ -183,7 +183,7 @@ export async function clipMatch(A, B, { app, check, say, startMatch }) {
   await A.locator('.caption-view input').fill('  Ran   out of\u202e tag  ');
   await A.getByRole('button', { name: 'Use it' }).click();
   await A.locator('dialog video').waitFor({ timeout: 45000 });
-  const [recut] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('dialog').getByRole('link', { name: 'Save' }).click()]);
+  const [recut] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('dialog').getByRole('link', { name: 'Download' }).click()]);
   const file2 = join(out, 'own-caption.mp4');
   await recut.saveAs(file2);
   check(differs(before.plate, plate(file2)) > 0.02 && differs(before.above, above(file2)) < 0.01, 'Your own caption makes the clip again: only the words change');
@@ -242,11 +242,11 @@ export async function clipMatch(A, B, { app, check, say, startMatch }) {
   await A.locator('.clip-row button').nth(1).click();
   const old = await playing(A, 'dialog video');
   check(!!old, 'The clip from the first round still plays');
-  const sheet = (page) => ({ 'the clip*': page.locator('dialog .clip-screen'), Save: page.locator('dialog').getByRole('link', { name: 'Save' }), Sticker: page.locator('dialog').getByRole('button', { name: 'Sticker' }), Caption: page.locator('dialog').getByRole('button', { name: 'Caption' }), Challenge: page.locator('dialog').getByRole('button', { name: 'Challenge' }), Close: page.getByRole('button', { name: 'Close' }), 'the other clip': page.locator('.clip-row button').first() });
+  const sheet = (page) => ({ 'the clip*': page.locator('dialog .clip-screen'), Save: page.locator('dialog').getByRole('button', { name: 'Save' }), Download: page.locator('dialog').getByRole('link', { name: 'Download' }), Sticker: page.locator('dialog').getByRole('button', { name: 'Sticker' }), Caption: page.locator('dialog').getByRole('button', { name: 'Caption' }), Challenge: page.locator('dialog').getByRole('button', { name: 'Challenge' }), Close: page.getByRole('button', { name: 'Close' }), 'the other clip': page.locator('.clip-row button').first() });
   const tight = await misfits(A, 'kills', sheet(A));
-  check(tight.length === 0, tight.length ? `Your kills doesn't fit:\n         ${tight.join('\n         ')}` : 'Your kills fits every screen, with Save, Sticker and the other kills');
+  check(tight.length === 0, tight.length ? `Your kills doesn't fit:\n         ${tight.join('\n         ')}` : 'Your kills fits every screen, with Save, Download, Sticker and the other kills');
   await A.locator('.clip-row button').first().click();
-  const [again] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('dialog').getByRole('link', { name: 'Save' }).click()]);
+  const [again] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('dialog').getByRole('link', { name: 'Download' }).click()]);
   await again.saveAs(join(out, 'grenade-kill.mp4'));
   const nade = probe(join(out, 'grenade-kill.mp4'));
   check(nade.count === 2 && nade.seconds > 7 && nade.seconds < 9, `The grenade clip is ${nade.seconds.toFixed(1)} s with sound`);
@@ -257,7 +257,7 @@ export async function clipMatch(A, B, { app, check, say, startMatch }) {
   const framed = await saveSticker(A, join(out, 'sticker-framed.png'));
   check(framed.of(PERSON, [0.3, 0.1, 0.7, 0.6]) > 0.3 && framed.of(WHITE) > 0.03 && framed.clear([0.15, 0.1, 0.85, 0.6]) === 0 && framed.clear([0, 0, 0.05, 0.5]) === 1, 'When the cut-out is poor, the sticker is a framed photo');
   check(await A.locator('.clip-view video').evaluate((v) => v.paused), "The clip under it doesn't keep playing");
-  const [png2] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('.sticker-view').getByRole('link', { name: 'Save' }).click()]);
+  const [png2] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('.sticker-view').getByRole('link', { name: 'Download' }).click()]);
   check(png2.suggestedFilename() === 'laser-tag-sticker.png', `Without a share sheet, Save downloads ${png2.suggestedFilename()}`);
   await A.getByRole('button', { name: 'Close' }).last().click();
   await A.locator('.sticker-view').waitFor({ state: 'detached', timeout: 3000 });

@@ -2,26 +2,34 @@
 // exactly the same transitions server-side; tests/rules checks the two agree. Damage and the
 // time between hits belong to each player's gun (guns.ts).
 
-/** 'duel' is Quick Draw (duel.ts). Games from before it have no mode, and are matches. */
-export type GameMode = 'match' | 'duel';
+import { DUEL } from './duel.ts';
+import { ROUNDS } from './rounds.ts';
+
+/**
+ * 'rounds' is the normal game: a kill ends the round, then there's a break (rounds.ts). 'match' is
+ * Nonstop: whoever is hit comes back while it goes on. 'duel' is Quick Draw (duel.ts). Games from
+ * before there were modes have none, and are nonstop.
+ */
+export type GameMode = 'rounds' | 'match' | 'duel';
 
 export interface GameRules {
   mode?: GameMode;
   hp: number;
+  /** Until you're back. With rounds, the break after a kill. */
   respawnMs: number;
   protectMs: number;
   durationMs: number;
-  /** Kills to win, or rounds in a duel. */
+  /** Kills to win, or rounds. */
   killLimit: number;
 }
 
-export const DEFAULT_RULES: GameRules = {
-  hp: 100,
-  respawnMs: 8000,
-  protectMs: 2000,
-  durationMs: 10 * 60 * 1000,
-  killLimit: 10,
+/** What each kind of game starts from. */
+export const RULES_FOR: Record<GameMode, GameRules> = {
+  rounds: { mode: 'rounds', hp: 100, ...ROUNDS.rules },
+  match: { mode: 'match', hp: 100, respawnMs: 8000, protectMs: 2000, durationMs: 10 * 60 * 1000, killLimit: 10 },
+  duel: { mode: 'duel', hp: 100, protectMs: 2000, ...DUEL.rules },
 };
+export const DEFAULT_RULES = RULES_FOR.rounds;
 
 export const isDuel = (rules: GameRules) => rules.mode === 'duel';
 

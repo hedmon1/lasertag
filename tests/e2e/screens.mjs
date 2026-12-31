@@ -21,9 +21,10 @@ const MIN_TAP = 40;
 /**
  * What is wrong with this screen at every size, as text ([] when it fits). `parts` maps a name to
  * a locator. A name ending in "*" only has to be visible (it isn't a button). With `hud`, it also
- * checks that the middle of the view is clear and nothing sits on top of anything else.
+ * checks that the middle of the view is clear and nothing sits on top of anything else. `settle` runs
+ * at every size first.
  */
-export async function misfits(page, screen, parts, { shots = true, hud = false } = {}) {
+export async function misfits(page, screen, parts, { shots = true, hud = false, settle } = {}) {
   const before = page.viewportSize();
   const problems = [];
   // The 3D gun loads on its own, a moment after the screen, then comes up from below.
@@ -37,6 +38,7 @@ export async function misfits(page, screen, parts, { shots = true, hud = false }
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       for (const el of document.querySelectorAll('.page, .sheet-body')) el.scrollTop = 0;
     }, safe);
+    await settle?.();
     for (const [name, locator] of Object.entries(parts)) {
       const p = await locator.first().evaluate((el, { w, h, safe, tap }) => {
         const b = el.getBoundingClientRect();
@@ -200,6 +202,7 @@ export async function screensMatch(A, B, { app, check, say }) {
     Armory: A.getByRole('link', { name: /^Armory/ }),
     Practice: A.getByRole('link', { name: 'Practice' }),
     Help: button(A, 'Help'),
+    'the way down': button(A, 'Kill replays'),
   };
   await fits(A, 'home', home);
   await A.goto(`${app}#/vs/${encodeURIComponent(LONG)}`);
@@ -217,7 +220,9 @@ export async function screensMatch(A, B, { app, check, say }) {
   await A.getByLabel('Game code').fill('ZZZZ');
   await button(A, 'Join').click();
   await A.getByText('No game with code ZZZZ.').waitFor({ timeout: 10000 });
-  await fits(A, 'home-error', { ...home, 'the error*': A.locator('.error') });
+  // With an error up, the way down can wait below it.
+  const { 'the way down': _, ...needed } = home;
+  await fits(A, 'home-error', { ...needed, 'the error*': A.locator('.error') });
   await button(A, 'Help').click();
   await fits(A, 'help', { Close: button(A, 'Close') });
   await A.getByRole('link', { name: 'Range test' }).scrollIntoViewIfNeeded();
@@ -259,6 +264,9 @@ export async function screensMatch(A, B, { app, check, say }) {
 
   await button(A, 'Change game').click();
   const setting = (label) => A.getByRole('group', { name: label });
+  // Nonstop has the most on screen. rounds.mjs has the others.
+  await button(A, 'Nonstop').click();
+  await setting('Respawn time').waitFor({ timeout: 5000 });
   await fits(A, 'settings', { Close: button(A, 'Close'), Game: setting('Game'), 'Game length': setting('Game length'), 'Kills to win': setting('Kills to win'), 'Respawn time': setting('Respawn time') });
   await A.keyboard.press('Escape');
   await A.locator('dialog').waitFor({ state: 'detached', timeout: 3000 });

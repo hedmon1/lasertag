@@ -63,7 +63,7 @@ export function Privacy() {
         <li>Your camera picture stays on your phone. The AI that finds the other player runs on the phone too.</li>
         <li>When you get a kill, one photo of it is sent to the other player. It's deleted when the match ends.</li>
         <li>The name you type, your scores and shots, and a random id for your phone are kept in our database, so the game can work on both phones. Phones in the same game can see them.</li>
-        <li>Clips and stickers are made on your phone and stay there until you share or post them.</li>
+        <li>Clips and stickers are made on your phone and stay there until you share or post them. The replays you save are kept in this browser until you delete them.</li>
       </ul>
       <h2>When you post, comment or upvote</h2>
       <ul>
