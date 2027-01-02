@@ -275,11 +275,12 @@ p { margin: 0; }
 }
 .play, .extras { display: flex; flex-direction: column; gap: 12px; padding-right: 6px; }
 /* How many have played, and how many are here now. */
-.crowd { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 20px; min-height: 20px; margin: 0; font-size: 20px; line-height: 1; color: var(--muted); }
+.crowd { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; min-height: 20px; margin: 0; font-size: 20px; line-height: 1; color: var(--muted); }
 .crowd span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .crowd svg { width: 16px; height: 16px; color: var(--yellow); }
 .crowd-on { color: var(--lime); }
 .crowd-on i { width: 8px; height: 8px; background: currentColor; animation: blink 1.6s steps(2) infinite; }
+@media (max-width: 370px) { .crowd { gap: 2px 12px; font-size: 18px; } }
 /* A short screen has no room to spare, and none at all once there's an error to read. */
 @media (max-height: 600px) { .crowd { min-height: 18px; margin-bottom: -8px; font-size: 18px; } .play:has(.error) .crowd { display: none; } }
 @media (orientation: landscape) and (min-width: 560px) {

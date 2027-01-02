@@ -307,6 +307,22 @@
           ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z]{4}$/) && root.child('games').child(newData.val()).child('meta').child('state').val() == 'live' && root.child('games').child(newData.val()).child('players').child(auth.uid).child('slot').val() >= 0 && newData.parent().parent().child('played').val() == (root.child('crowd').child('played').exists() ? root.child('crowd').child('played').val() : 0) + 1"
         }
       },
+      "games": {
+        ".read": "auth != null",
+        ".write": "auth != null && newData.exists()",
+        ".validate": "newData.isNumber() && newData.val() == (root.child('crowd').child('games').exists() ? root.child('crowd').child('games').val() : 0) + 1 && newData.parent().child('counted').child(newData.parent().child('latest').val()).val() != root.child('crowd').child('counted').child(newData.parent().child('latest').val()).val()"
+      },
+      "latest": {
+        ".write": "auth != null && newData.exists()",
+        ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z]{4}$/) && newData.parent().child('games').val() == (root.child('crowd').child('games').exists() ? root.child('crowd').child('games').val() : 0) + 1"
+      },
+      "counted": {
+        "$code": {
+          ".read": "auth != null && root.child('games').child($code).child('players').child(auth.uid).child('slot').val() >= 0",
+          ".write": "auth != null && root.child('games').child($code).child('players').child(auth.uid).child('slot').val() >= 0 && newData.exists()",
+          ".validate": "root.child('games').child($code).child('meta').child('state').val() == 'live' && newData.val() == root.child('games').child($code).child('meta').child('startAt').val() && newData.val() != data.val() && newData.parent().parent().child('latest').val() == $code && newData.parent().parent().child('games').val() == (root.child('crowd').child('games').exists() ? root.child('crowd').child('games').val() : 0) + 1"
+        }
+      },
       "online": {
         ".read": "auth != null",
         "$id": {

@@ -277,8 +277,11 @@ const own = 'auth != null && auth.uid == $uid';
 // A phone is counted once, in the same write that says in which match: one it has a seat in, and
 // that has started. An open page adds itself to the list, and only that phone can take it off.
 const crowd = "root.child('crowd')";
-const oneMore = `(${crowd}.child('played').exists() ? ${crowd}.child('played').val() : 0) + 1`;
+const oneMoreOf = (total) => `(${crowd}.child('${total}').exists() ? ${crowd}.child('${total}').val() : 0) + 1`;
+const oneMore = oneMoreOf('played'), oneMoreGame = oneMoreOf('games');
 const itsMatch = "root.child('games').child(newData.val())";
+const counting = "root.child('games').child($code)";
+const seatIn = `auth != null && ${counting}.child('players').child(auth.uid).child('slot').val() >= 0`;
 const ownPage = `auth != null && (!${crowd}.child('phones').child($id).exists() || ${crowd}.child('phones').child($id).val() == auth.uid)`;
 const pageSays = (list) => `newData.parent().parent().child('${list}').child($id)`;
 const crowdRules = {
@@ -297,6 +300,34 @@ const crowdRules = {
         `${itsMatch}.child('meta').child('state').val() == 'live'`,
         `${itsMatch}.child('players').child(auth.uid).child('slot').val() >= 0`,
         `newData.parent().parent().child('played').val() == ${oneMore}`,
+      ),
+    },
+  },
+  // A match is counted once each time it starts, in the same write that says which one (`latest`) and
+  // when it started (`counted`), by someone with a seat in it.
+  games: {
+    '.read': 'auth != null',
+    '.write': 'auth != null && newData.exists()',
+    '.validate': and(
+      'newData.isNumber()',
+      `newData.val() == ${oneMoreGame}`,
+      `newData.parent().child('counted').child(newData.parent().child('latest').val()).val() != ${crowd}.child('counted').child(newData.parent().child('latest').val()).val()`,
+    ),
+  },
+  latest: {
+    '.write': 'auth != null && newData.exists()',
+    '.validate': and('newData.isString()', 'newData.val().matches(/^[A-HJ-NP-Z]{4}$/)', `newData.parent().child('games').val() == ${oneMoreGame}`),
+  },
+  counted: {
+    $code: {
+      '.read': seatIn,
+      '.write': `${seatIn} && newData.exists()`,
+      '.validate': and(
+        `${counting}.child('meta').child('state').val() == 'live'`,
+        `newData.val() == ${counting}.child('meta').child('startAt').val()`,
+        'newData.val() != data.val()',
+        "newData.parent().parent().child('latest').val() == $code",
+        `newData.parent().parent().child('games').val() == ${oneMoreGame}`,
       ),
     },
   },

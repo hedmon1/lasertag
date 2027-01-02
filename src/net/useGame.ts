@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { onValue, ref } from 'firebase/database';
-import { comeOnline, countPlayer } from './crowd.ts';
+import { comeOnline, countGame, countPlayer } from './crowd.ts';
 import { currentUser, database, watchServerTime } from './firebase.ts';
 import { roundsOf, type DuelRound } from '../game/duel.ts';
 import type { Onward } from '../game/rounds.ts';
@@ -124,6 +124,10 @@ export function useGame(code: string): GameView {
   useEffect(() => {
     if (uid && playing) countPlayer(uid, code);
   }, [uid, code, playing]);
+  const startedAt = playing && meta.host === uid ? meta.startAt : undefined;
+  useEffect(() => {
+    if (startedAt) countGame(code, startedAt);
+  }, [code, startedAt]);
 
   const shots = useMemo(
     () => Object.entries(shotsMap).map(([id, s]) => ({ id, ...s })).sort((a, b) => a.at - b.at),

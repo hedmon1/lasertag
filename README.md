@@ -96,12 +96,13 @@ Every menu works upright and sideways, and its important buttons are on the firs
 
 ### How many play
 
-Above your name, the home page shows how many phones have played and how many have the game open now, both live.
+Above your name, the home page shows how many phones have played, how many games there have been, and how many have it open now, all live. From ten thousand up they're short (12k).
 
-- **Played:** a phone is counted the first time it has a seat in a match that starts. Opening the page, waiting in a lobby and Practice don't count, and nobody is counted twice.
+- **Players:** a phone is counted the first time it has a seat in a match that starts. Opening the page, waiting in a lobby and Practice don't count, and nobody is counted twice.
+- **Games:** every match, Rounds or Quick Draw that starts, and Play again makes it another one. The host's phone counts it, and reloading doesn't count it twice.
 - **Online:** every open page of the game, until it closes or loses its connection. A page says it's there every 10 minutes, and one that hasn't for 25 is left out.
 
-Server rules: the total only goes up by one, in the same write that says which live match the phone is in. Nobody can read whose phones were counted or are online. `src/net/crowd.ts` has the code. To add the people who played before the counter existed, see `scripts/count-players.mjs`.
+Server rules: each total only goes up by one. For a player, that's in the same write that says which live match the phone is in. For a game, it's in the write that says which live match it is and when it started, and each start counts once. Nobody can read whose phones were counted or are online. `src/net/crowd.ts` has the code. To add the players and games from before the counters, see `scripts/count-players.mjs`. It only finds the last match of each game code, because Play again writes over the one before.
 
 ### Under the home page
 
@@ -382,8 +383,8 @@ Each player picks a gun in the Armory before the game (see The guns). **Scope** 
 
 ```bash
 npm run typecheck
-npm test            # 508 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, captions that are true, names in challenge links, a duel's rounds, times and score, the generated rules file
-npm run test:rules  # 115 database rules tests on the emulator, with two separate signed-in players
+npm test            # 513 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, captions that are true, names in challenge links, a duel's rounds, times and score, the generated rules file
+npm run test:rules  # 135 database rules tests on the emulator, with two separate signed-in players
 npm run test:clips  # 42 tests of the clips page's server on the emulators, with real videos and a stand-in for Google's picture check
 npm run rules       # regenerates database.rules.json after a change to a gun, the flashbang or the grenade
 npm run test:e2e    # pairs of Chrome browsers with fake cameras play full games on the emulators (about four minutes)

@@ -1,6 +1,7 @@
 // The game a new lobby starts as, with nothing changed. Whoever is hit is back after 3 seconds and
 // the other plays on. Nothing stops for a replay: they're all on the scoreboard at the end.
 import { join } from 'node:path';
+import { db } from './feed.mjs';
 import { misfits } from './screens.mjs';
 
 const KILLS = 3;
@@ -15,7 +16,8 @@ export async function normalMatch(A, B, { app, check, say, out }) {
   await A.getByLabel('Your name').fill('Ann');
   await button(A, 'Create game').click();
   await A.waitForURL(/#\/g\/[A-Z]{4}$/, { timeout: 15000 });
-  await B.goto(`${app}#/g/${A.url().split('/').pop()}`);
+  const code = A.url().split('/').pop();
+  await B.goto(`${app}#/g/${code}`);
   await B.getByLabel('Your name').fill('Bob');
   await button(B, 'Join').click();
   await A.getByText('Bob').waitFor({ timeout: 10000 });
@@ -35,6 +37,8 @@ export async function normalMatch(A, B, { app, check, say, out }) {
   await button(A, 'Start game').click();
   const fire = A.getByTestId('fire');
   await fire.and(A.locator(':enabled')).waitFor({ timeout: 20000 });
+  const { startAt } = await db('GET', `games/${code}/meta`), total = await db('GET', 'crowd/games');
+  check((await db('GET', `crowd/counted/${code}`)) === startAt && total > 0, `The match is counted, once it has started (${total} so far)`);
   await A.getByText('Loading the AI').waitFor({ state: 'detached', timeout: 20000 });
   await A.evaluate(() => {
     window.__covered = 0;

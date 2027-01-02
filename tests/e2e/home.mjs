@@ -30,10 +30,23 @@ export async function homeMatch(A, B, { app, check, say, out, phones }) {
   await db('PUT', 'clips/public', null);
   await openClips(false);
   say('How many play');
-  await db('PUT', 'crowd/played', 12480);
+  await db('PUT', 'crowd/played', 9999);
+  await db('PUT', 'crowd/games', 9999);
   const crowd = (page, text) => seen(page.getByTestId('crowd').getByText(text, { exact: true }));
   await A.goto(`${app}#/`);
-  check((await crowd(A, '12,480 played')) && (await crowd(A, '1 online')), 'The home page says how many have played, and that one is online');
+  check((await crowd(A, '9,999 players')) && (await crowd(A, '9,999 games')) && (await crowd(A, '1 online')), 'The home page says how many have played, how many games, and that one is online');
+  // As wide as it gets: from ten thousand up they're short.
+  const wraps = [];
+  for (const [w, h] of [[360, 640], [375, 553], [390, 664], [390, 844], [667, 331], [844, 340], [1280, 800]]) {
+    await A.setViewportSize({ width: w, height: h });
+    const lines = await A.getByTestId('crowd').evaluate((p) => new Set([...p.children].map((c) => Math.round(c.getBoundingClientRect().top))).size);
+    if (lines !== 1) wraps.push(`${w}x${h}`);
+  }
+  check(wraps.length === 0, wraps.length ? `The numbers don't fit on one line at ${wraps.join(', ')}` : 'All three fit on one line on every screen');
+  await A.setViewportSize({ width: 390, height: 844 });
+  await db('PUT', 'crowd/games', 12480);
+  check(await crowd(A, '12k games'), 'A game started elsewhere shows up by itself');
+  await A.screenshot({ path: join(out, 'home-crowd.png') });
   await B.goto(`${app}#/`);
   check((await crowd(A, '2 online')) && (await crowd(B, '2 online')), 'Bob opens the game, and both see two');
   await B.goto(new URL('/preview.png', app).href);
