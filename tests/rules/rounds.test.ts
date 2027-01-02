@@ -26,7 +26,7 @@ const fresh = (seq: number, over = {}) => ({ hp: 100, alive: true, seq, shot: ''
 const nextRound = (over: Record<string, unknown> = {}) => ({ 'players/ann/life': fresh(7), 'players/bob/life': fresh(5), ...over });
 
 describe('choosing rounds', () => {
-  it('is what a new game starts with, and nobody is protected in it', async () => {
+  it('can be what a new game starts with, and nobody is protected in it', async () => {
     const meta = { host: 'ann', state: 'lobby', createdAt: TS };
     await assertSucceeds(db('ann').ref(`${G}/meta`).set({ ...meta, rules: RULES_FOR.rounds }));
     await assertFails(db('ann').ref('games/ABCE/meta').set({ ...meta, rules: { ...RULES_FOR.rounds, protectMs: 2000 } }));
@@ -96,7 +96,7 @@ describe('the next round', () => {
     await assertFails(db('eve').ref(G).update(nextRound()));
   });
 
-  it("replaces coming back by yourself, which Nonstop keeps", async () => {
+  it("replaces coming back by yourself, which a match keeps", async () => {
     await seedBreak(BREAK + COUNT + 200);
     await assertFails(db('bob').ref(`${G}/players/bob/life`).set(fresh(5)));
     await seedBreak(BREAK + COUNT + 200, {}, { mode: 'match' });

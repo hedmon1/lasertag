@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { onValue, ref } from 'firebase/database';
+import { comeOnline, countPlayer } from './crowd.ts';
 import { currentUser, database, watchServerTime } from './firebase.ts';
 import { roundsOf, type DuelRound } from '../game/duel.ts';
 import type { Onward } from '../game/rounds.ts';
@@ -32,6 +33,7 @@ export function useUid(): { uid: string | null; error: string | null } {
     watchServerTime();
     let again = 0, gone = false;
     const signIn = () => currentUser().then((u) => {
+      comeOnline(u.uid);
       if (gone) return;
       setUid(u.uid);
       setError(null);
@@ -117,6 +119,11 @@ export function useGame(code: string): GameView {
     if (!uid || !isMember) return;
     return onValue(ref(database(), `games/${code}/next`), (s) => setOnward((s.val() as Record<string, Onward>) ?? {}), () => setOnward({}));
   }, [uid, code, isMember, tick]);
+
+  const playing = meta?.state === 'live' && !!uid && (players[uid]?.slot ?? -1) >= 0;
+  useEffect(() => {
+    if (uid && playing) countPlayer(uid, code);
+  }, [uid, code, playing]);
 
   const shots = useMemo(
     () => Object.entries(shotsMap).map(([id, s]) => ({ id, ...s })).sort((a, b) => a.at - b.at),

@@ -294,6 +294,36 @@
         }
       }
     },
+    "crowd": {
+      "played": {
+        ".read": "auth != null",
+        ".write": "auth != null && newData.exists() && !root.child('crowd').child('who').child(auth.uid).exists()",
+        ".validate": "newData.isNumber() && newData.val() == (root.child('crowd').child('played').exists() ? root.child('crowd').child('played').val() : 0) + 1 && newData.parent().child('who').child(auth.uid).exists()"
+      },
+      "who": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null && auth.uid == $uid && !data.exists() && newData.exists()",
+          ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z]{4}$/) && root.child('games').child(newData.val()).child('meta').child('state').val() == 'live' && root.child('games').child(newData.val()).child('players').child(auth.uid).child('slot').val() >= 0 && newData.parent().parent().child('played').val() == (root.child('crowd').child('played').exists() ? root.child('crowd').child('played').val() : 0) + 1"
+        }
+      },
+      "online": {
+        ".read": "auth != null",
+        "$id": {
+          ".write": "auth != null && (!root.child('crowd').child('phones').child($id).exists() || root.child('crowd').child('phones').child($id).val() == auth.uid)",
+          ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.val() == now && newData.parent().parent().child('phones').child($id).val() == auth.uid"
+        }
+      },
+      "phones": {
+        "$id": {
+          ".write": "auth != null && (!root.child('crowd').child('phones').child($id).exists() || root.child('crowd').child('phones').child($id).val() == auth.uid)",
+          ".validate": "newData.val() == auth.uid && newData.parent().parent().child('online').child($id).exists()"
+        }
+      },
+      "$other": {
+        ".validate": false
+      }
+    },
     "clips": {
       "open": {
         ".read": true

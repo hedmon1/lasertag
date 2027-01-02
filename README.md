@@ -17,7 +17,7 @@ Details that make it reliable:
 
 **Who shot them and how:** the victim sees *"Hit by Ann's Boomstick. 6 m"*. The distance is estimated from how tall they looked, assuming a standing 1.7 m adult. When eliminated, they see a **kill cam** photo from the shooter's camera at the moment of the shot.
 
-**What the shooter sees:** a hit marker on a hit, red on the kill, and nothing else. A miss shows nothing on screen (sometimes a ricochet sound). A shot at a player who is down or just respawned doesn't count, so it gets no marker either.
+**What the shooter sees:** a hit marker on a hit, red on the kill, and nothing else. A miss shows nothing on screen (sometimes a ricochet sound). A shot at a player who is down or just respawned doesn't count, so it gets no marker either. That includes the split second before the finishing hit shows on your screen.
 
 **What you see when you're shot:** the whole screen turns red at once, clears enough to aim within 150 ms, and is back to normal in under a second. Headshots, grenades and big guns are stronger and last longer. At 30 HP or less the edges pulse red until you respawn, and the elimination screen stays red. Fast guns hold the red instead of blinking, so it never flashes more than three times a second (faster flashing can trigger seizures). With reduced motion on, it's one even tint. The numbers are in `src/game/hurt.ts`.
 
@@ -55,9 +55,13 @@ The **Grenade** button sits beside Flash (or the G key). It lights up red when s
 
 Server rules: the throw stamps the time (the recharge, and the other phone's warning). A grenade hit is accepted only from 1 s to 4 s after your last throw, with the damage matching the distance (60 up to 5 m, 35 up to 12 m, refused beyond), on a live, alive, unprotected opponent. It marks that throw as used in the same write, so one grenade can hit only once, and it doesn't touch your gun's cooldown. `src/game/grenade.ts` has the numbers.
 
+## The match
+
+This is the normal game. Whoever is eliminated sees who got them and the photo, and **is back after 3 seconds** (5 or 8 in Settings) with full health and 2 s of protection. Whoever got them plays on: nothing stops for a replay. First to 10 kills wins, or whoever has the most after 10 minutes. **The replays of your kills are on the scoreboard** at the end, all of them (see Kill replays).
+
 ## Rounds
 
-This is the normal game. **One kill ends the round,** and the first to win 5 rounds wins (3, 7 or 10 in Settings).
+Another way to play, picked by the host in the lobby (**Change game**). **One kill ends the round,** and the first to win 5 rounds wins (3, 7 or 10 in Settings).
 
 1. You see the hit land, and 0.7 s later **the replay plays by itself**, full screen: the run-up and the shot, then the shot again from close up and slower, ending on the ELIMINATED freeze frame. It has the match's sounds, slowed down with the picture. The other player sees who got them, and the photo.
 2. **Save** keeps the replay on your phone. **Continue** says you're done.
@@ -68,8 +72,6 @@ The replay of the kill that wins the match plays before the scoreboard. **Scoreb
 **How it works:** the replay isn't a finished video. The phone plays its own recording and draws the gun over it live (`src/ui/Killcam.tsx`), with the same drawing code the clip is made with, so it starts within a second of the kill. While it plays, the AI and the recorder rest. The two parts and their speeds are `KILLCAM` in `src/replay/timeline.ts`.
 
 **Server rules:** the next round is one write that gives both players full health at once, so nobody can heal alone. It's accepted only when someone is down and the break and its count are over, or both said Continue at least 3 seconds ago. Both phones send it, in case one is offline, and the second is refused. `src/game/rounds.ts` has the numbers.
-
-**Nonstop** is the other kind of match, in the lobby under **Change game**: no breaks, you come back after 8 seconds with 2 s of protection, and it's most kills in 10 minutes or first to 10.
 
 ## Quick Draw
 
@@ -86,18 +88,27 @@ After each round both phones show who won, how long after DRAW the shot was ("0.
 
 **The same moment on both phones:** the host's phone picks the time of DRAW, and each phone sounds its own horn when the server's clock gets there. Firebase reads that clock once, while the page is loading, and in tests that put the phones a quarter of a second apart. So before every round each phone times five round trips to the server and keeps the quickest (`measureClock` in `src/net/firebase.ts`). In the browser tests they're now within a few milliseconds.
 
-**If both hit,** the first hit to reach the server wins, like in a match. The server rules check that both were ready, that the walk and the wait have the right length, that no hit counts before DRAW, that a round ends once, and that a false start can only be reported by the person who made it. `src/game/duel.ts` has the numbers and the logic. A game with no mode, from before Quick Draw, is Nonstop.
+**If both hit,** the first hit to reach the server wins, like in a match. The server rules check that both were ready, that the walk and the wait have the right length, that no hit counts before DRAW, that a round ends once, and that a false start can only be reported by the person who made it. `src/game/duel.ts` has the numbers and the logic. A game with no mode, from before Quick Draw, is a match.
 
 ## The menus
 
 Every menu works upright and sideways, and its important buttons are on the first screen, so you never scroll to start a game. Upright is one column, sideways is two. Anything that doesn't fit opens from a button: **Help** on the home screen (how to play and the Range test), **Settings** in the lobby, **Stats** on the scoreboard.
+
+### How many play
+
+Above your name, the home page shows how many phones have played and how many have the game open now, both live.
+
+- **Played:** a phone is counted the first time it has a seat in a match that starts. Opening the page, waiting in a lobby and Practice don't count, and nobody is counted twice.
+- **Online:** every open page of the game, until it closes or loses its connection. A page says it's there every 10 minutes, and one that hasn't for 25 is left out.
+
+Server rules: the total only goes up by one, in the same write that says which live match the phone is in. Nobody can read whose phones were counted or are online. `src/net/crowd.ts` has the code. To add the people who played before the counter existed, see `scripts/count-players.mjs`.
 
 ### Under the home page
 
 Scroll down, and an arcade cabinet flies together out of blocks, with a replay playing on its screen. Scroll on, and it flies apart into a tower with a billboard, then a castle gate (`src/ui/showcase/`). What's on the screens:
 
 1. **The top clips of the day,** once the clips page is open: the three with the most upvotes, with **Upvote**, **Watch** and **Share** right there. A day starts at 10:00 UTC, when it's night in North America. If nobody has posted today, it's the last day that had clips, and the title says Top clips instead of Top clips today.
-2. **The replays you saved,** if there are no posted clips. **Kills** at the top opens all of them.
+2. **The replays you saved,** if there are no posted clips. **Replays** at the top opens all of them.
 3. **Three examples** if there's nothing else, marked Example. They're small block scenes, filmed and turned into clips by the game's own replay maker (`npm run examples`).
 
 The clip itself is an ordinary video behind the 3D picture, which has a hole where the building's screen is. So it can come from any server, and blocks still fly in front of it. With reduced motion the buildings are just there and nothing plays by itself. On a phone without 3D, the clip plays in a plain frame.
@@ -111,7 +122,7 @@ Sideways, each thumb gets a **Fire** button, so you can hold Scope with one and 
 | Where | What |
 |---|---|
 | Top left | Menu and health |
-| Top middle | Your rounds, how many win it, their rounds (in Nonstop, kills and the clock) |
+| Top middle | Your kills, the clock, their kills (in Rounds, rounds won and how many win it) |
 | Under the top bar | Who shot you in the middle, the kill feed on the right |
 | Left thumb | Fire, with Grenade and Flash above it |
 | Right thumb | Fire with the ammo count, with Scope and Reload above it |
@@ -137,11 +148,11 @@ Every kill becomes a video of about 8 seconds, upright (720x1280) and ready to p
 3. **A freeze frame** with an ELIMINATED stamp, both names, a caption, the gun and the distance. The words sit low, so their face stays in view.
 4. **One second** with the game's name and address.
 
-If you won, your last kill says **FINAL KILL**. The clip plays by itself on the scoreboard, without sound. Tap it to open it big with sound. **Share** opens the phone's share sheet, where Save Video is (a laptop gets a Download button). **Kills** lists your last 10 and every one you saved.
+If you won, your last kill says **FINAL KILL**. The clip plays by itself on the scoreboard, without sound. Tap it to open it big with sound. **Share** opens the phone's share sheet, where Save Video is (a laptop gets a Download button). **Replays** lists every kill of the match (your last 20, across matches) and the ones you saved.
 
-**Saving:** **Save**, in the break after a kill or in the list of kills, keeps a replay on your phone until you delete it. The others go when you close the page. What's kept is the film and the list of what happened (about 3 MB), so the clip and the sticker can be made any time later, also with another caption. They're in this browser's own storage (`src/replay/saved.ts`): nothing is uploaded, and nothing leaves the phone until you share or post it. Clearing the browser's data for the site deletes them.
+**Saving:** **Save**, in the list of replays or in the break in Rounds, keeps a replay on your phone until you delete it. The others go when you close the page. What's kept is the film and the list of what happened (about 3 MB), so the clip and the sticker can be made any time later, also with another caption. They're in this browser's own storage (`src/replay/saved.ts`): nothing is uploaded, and nothing leaves the phone until you share or post it. Clearing the browser's data for the site deletes them.
 
-**How it works:** during a match the phone keeps the last 4 seconds of camera in memory, compressed by its own video encoder (`src/replay/recorder.ts`), with a list of every shot, hit and turn beside it. Nothing else happens until the match is over, so making a clip never slows the game. Then `src/replay/compose.ts` plays that video along the clip's timeline, draws the gun again for every picture and adds the game's own sounds, slowed down with the picture. There's no music and no microphone. In Nonstop, the match stays on screen for one more second after the last kill, to film what happens next.
+**How it works:** during a match the phone keeps the last 4 seconds of camera in memory, compressed by its own video encoder (`src/replay/recorder.ts`), with a list of every shot, hit and turn beside it. Nothing else happens until the match is over, so making a clip never slows the game. Then `src/replay/compose.ts` plays that video along the clip's timeline, draws the gun again for every picture and adds the game's own sounds, slowed down with the picture. There's no music and no microphone. The match stays on screen for one more second after the last kill, to film what happens next.
 
 **Finding people comes first.** If recording costs the AI more than a fifth of its checks for 3 seconds in a row, or the encoder gives nothing for 6 seconds, it drops to 540x960, then stops. If the camera itself stops for 8 seconds while recording, that phone goes without replays for a week. A phone that can't record shows the kill cam photo instead, and can still make a sticker. The photo in the database is deleted a few seconds after the game ends, also if the host's phone drops out. The scoreboard uses the copy on your phone.
 
@@ -354,9 +365,9 @@ To build the app's files here: `npm run build:app`. `npm run icon` draws the ico
 ## How to play
 
 1. One player creates a game. The other joins with its 4-letter code (or the shared link). A third person is turned away.
-2. The host picks a match, Nonstop or Quick Draw, and how many rounds win it, then starts.
-3. After a 5-second countdown, put the crosshair on the other player and fire. Enough hits for your gun (four with the pistol, or two headshots) win the round. Throw a grenade to flush them out or a flashbang to white out their screen (see Frag grenades and The flashbang).
-4. The replay plays. Save it or tap Continue, and the next round starts after the break (see Rounds). First to 5 rounds wins. The scoreboard shows the highlights. Play again keeps the same two players.
+2. The host picks a match, Rounds or Quick Draw, and how many kills or rounds win it, then starts.
+3. After a 5-second countdown, put the crosshair on the other player and fire. Enough hits for your gun (four with the pistol, or two headshots) eliminate them, and 3 seconds later they're back. Throw a grenade to flush them out or a flashbang to white out their screen (see Frag grenades and The flashbang).
+4. First to 10 kills wins, or most kills when time runs out. The scoreboard has the replays of your kills and the highlights. Play again keeps the same two players.
 
 Each player picks a gun in the Armory before the game (see The guns). **Scope** (hold): real camera zoom on Android Chrome, by the gun's scope factor; a magnified view on iPhone (Safari doesn't let web pages zoom the camera).
 
@@ -371,7 +382,7 @@ Each player picks a gun in the Armory before the game (see The guns). **Scope** 
 
 ```bash
 npm run typecheck
-npm test            # 504 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, captions that are true, names in challenge links, a duel's rounds, times and score, the generated rules file
+npm test            # 508 unit tests: hit area, headshots, gun width and range, lag window, distance, crosshair lock, health rules, scoreboard and highlights, gun catalog, every gun's model, where each gun sits on seven screens and how it moves, the motion sensors with the phone held each way, the flashbang, the grenade, the red screen, turning the phone mid-throw, the replay's timing and what the recorder does when a phone can't keep up, captions that are true, names in challenge links, a duel's rounds, times and score, the generated rules file
 npm run test:rules  # 115 database rules tests on the emulator, with two separate signed-in players
 npm run test:clips  # 42 tests of the clips page's server on the emulators, with real videos and a stand-in for Google's picture check
 npm run rules       # regenerates database.rules.json after a change to a gun, the flashbang or the grenade
@@ -391,7 +402,9 @@ Then grenades. Bob respawns and throws one at the empty room: Ann gets the warni
 
 At the same time, a second match runs with two fresh players and the head feed: Ann's crosshair turns to HEAD, one pistol headshot takes Bob to 50 ("Headshot by Ann's Blip") with a crowned hit marker, the second, fired sideways with her left thumb, takes him out ("Blip headshot"), and the scoreboard and highlights count both headshots.
 
-Those are Nonstop games. Another is played in rounds, first to 3, and both cameras film the other player. Ann gets Bob: the replay has to start within 2.5 seconds, move, and end on ELIMINATED while nobody can fire. Bob taps Continue, Ann saves hers and does too, and round 2 has to start on both phones together with full health and ammo. Bob wins that one and nobody taps anything: the next round starts by itself 13 seconds after the kill. Ann wins the match, and the saved replay is still there after a reload, on the scoreboard and under the home page, where it's deleted.
+In another they play a match with nothing changed. Ann gets Bob three times: he has to be back after 3 seconds each time, and nothing may cover her camera or stop her firing. At the end the scoreboard has a button for all three replays, and each one plays.
+
+Another is played in rounds, first to 3, and both cameras film the other player. Ann gets Bob: the replay has to start within 2.5 seconds, move, and end on ELIMINATED while nobody can fire. Bob taps Continue, Ann saves hers and does too, and round 2 has to start on both phones together with full health and ammo. Bob wins that one and nobody taps anything: the next round starts by itself 13 seconds after the kill. Ann wins the match, and the saved replay is still there after a reload, on the scoreboard and under the home page, where it's deleted.
 
 Another match checks the kill replays. Ann wins on her first kill: Bob still sees the photo of it, the match stays on screen a second longer, and the clip is made and plays by itself. The saved file is opened with `ffprobe` and `ffmpeg`: H.264 Baseline and AAC, 720x1280, the right length, no missing pictures, sound that doesn't clip, and the right things on screen at the start, the freeze frame and the end. The kill's photo has to be gone from the database. Then she wins a second round with a grenade, and both clips are there. It also makes a sticker and looks at the saved PNG: the size, the right person with nothing around them, the stamp, the name, and a white rim that never touches the edge. A second one, where the cut-out goes wrong on purpose, has to be a framed photo. The captions have to match the match, and writing your own has to change the words on the clip and nothing above them, and make a new sticker. Challenge has to share the right link.
 
@@ -436,7 +449,7 @@ The rules, clips, app and E2E tests need Java (`brew install openjdk`) and share
 13. **Playing sideways:** hold the phone in both hands. Check your thumbs reach every button, that you can hold Scope and fire at the same time, and that no button is under the notch.
 14. **The 3D gun:** play a full round with it upright and sideways. Check it looks big without hiding the other player at long range, that firing the SMG stays smooth, and that the phone doesn't get hotter than before. To move it, change `AT` in `src/ui/viewmodel/layout.ts`; for its size upright, `UPRIGHT_ZOOM`.
 15. **How the gun moves:** on an iPhone, tap Practice and allow motion. Check the motion question comes first, then the camera's, and that both work. Turn left, right, up and down, upright and sideways: the gun should lag behind the turn, never run ahead of it. Fire each gun, reload and hold Scope. For more or less sway, change `SWAY` in `src/ui/viewmodel/pose.ts`; for the kick, `FEEL`.
-16. **Kill replays:** get a kill and watch the replay that plays right after it. Check it starts within a second or two, runs smoothly, and that 10 seconds is long enough to see it and get back into position (`ROUNDS` in `src/game/rounds.ts`, then `npm run rules`). Save one, close the page and look for it under the home page. Then look at the clip on the scoreboard. Check it's smooth, the sound matches, and Share offers Save Video. Try it on an iPhone with iOS 26 or later and on an older one. If you get a photo instead of a video, that phone couldn't keep up. Also check the crosshair locks on as fast as before and the phone doesn't get hotter. To change the timing, edit `CLIP` in `src/replay/timeline.ts`.
+16. **Kill replays:** play a full match. Check that 3 seconds is long enough to get away before they're after you again (Respawn time in the lobby, `RULES_FOR` in `src/game/rules.ts` for what a game starts with), and that every kill's replay is on the scoreboard. Play one in Rounds too: the replay should start within a second or two of the kill and run smoothly. Save one, close the page and look for it under the home page. Then look at the clip on the scoreboard. Check it's smooth, the sound matches, and Share offers Save Video. Try it on an iPhone with iOS 26 or later and on an older one. If you get a photo instead of a video, that phone couldn't keep up. Also check the crosshair locks on as fast as before and the phone doesn't get hotter. To change the timing, edit `CLIP` in `src/replay/timeline.ts`.
 17. **Stickers:** make one of a kill up close, one from far away, one of a friend who was running and one in a dim room. Check the whole head and both arms are there, and that Share offers Save Image. If good ones come out framed, or bad ones cut out, change `isClean` in `src/replay/cutout.ts`.
 18. **Links:** scan the lobby's QR code with the other phone's camera, in a bright and a dark room. After a release, send a join link and a challenge link in the chats you use, and check the picture shows and the link still opens the right page.
 19. **Captions:** check the ones it offers were true, and that a long one of your own can be read on the clip.
@@ -460,7 +473,7 @@ src/
   game/hurt.ts              the red screen when you're shot: how strong, how long, and the limit on flashing (pure, unit tested)
   game/score.ts             the scoreboard and the match highlights (pure, unit tested)
   game/captions.ts          three captions from what really happened, and tidying your own (pure, unit tested)
-  game/rounds.ts            the normal game: the break after a kill, Continue and the count (pure, unit tested; written into database.rules.json)
+  game/rounds.ts            Rounds: the break after a kill, Continue and the count (pure, unit tested; written into database.rules.json)
   game/duel.ts              Quick Draw: the walk, the wait, rounds and results (pure, unit tested; written into database.rules.json)
   game/guns.ts              the six guns: damage, firing, magazine, reload, range, sound (written into database.rules.json)
   game/rules.ts             health, headshot damage, respawn and protection (written into database.rules.json)
@@ -480,7 +493,7 @@ src/
   replay/recorder.ts        the last 4 seconds of camera, compressed in memory, and when to step down (unit tested)
   replay/ring.ts            those seconds, always starting where a video can be opened (pure, unit tested)
   replay/replay.ts          everything drawn or heard over the camera, and what's kept when a kill lands
-  replay/clips.ts           your last 10 kills and the ones you saved, and making their clips and stickers (unit tested)
+  replay/clips.ts           your last 20 kills and the ones you saved, and making their clips and stickers (unit tested)
   replay/saved.ts           keeping kills in this browser
   replay/scene.ts           draws one moment of a kill, for the clip and for the replay right after it
   replay/timeline.ts        the clip's speed, zoom and cuts (pure, unit tested)
@@ -490,7 +503,7 @@ src/
   replay/cutout.ts          the cut-out: the right person, whether it's good enough, and the white rim (pure, unit tested)
   replay/sticker.ts         makes the PNG, cut out or framed
   detect/cutter.ts          the cut-out AI: its download, and its stand-in for tests
-  ui/Clips.tsx              the clip on the scoreboard, Your kills, the sticker, the captions, and Share or Save
+  ui/Clips.tsx              the clip on the scoreboard, Your replays, the sticker, the captions, and Share or Save
   ui/brand.ts               the game's name and address, for the page, link previews, clips and stickers
   ui/Load.tsx               loading a screen: a new release while the page is open, and Try again
   ui/router.ts              the pages after the #, and making the join and challenge links

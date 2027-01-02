@@ -272,6 +272,44 @@ const clipsOpen = `${clips}.child('open').val() == true`;
 const clipsOwner = `(auth != null && ${clips}.child('admins').child(auth.uid).val() == true)`;
 const canWatch = `${clipsOpen} || ${clipsOwner}`;
 const own = 'auth != null && auth.uid == $uid';
+// ---------- how many play ----------
+
+// A phone is counted once, in the same write that says in which match: one it has a seat in, and
+// that has started. An open page adds itself to the list, and only that phone can take it off.
+const crowd = "root.child('crowd')";
+const oneMore = `(${crowd}.child('played').exists() ? ${crowd}.child('played').val() : 0) + 1`;
+const itsMatch = "root.child('games').child(newData.val())";
+const ownPage = `auth != null && (!${crowd}.child('phones').child($id).exists() || ${crowd}.child('phones').child($id).val() == auth.uid)`;
+const pageSays = (list) => `newData.parent().parent().child('${list}').child($id)`;
+const crowdRules = {
+  played: {
+    '.read': 'auth != null',
+    '.write': `auth != null && newData.exists() && !${crowd}.child('who').child(auth.uid).exists()`,
+    '.validate': and('newData.isNumber()', `newData.val() == ${oneMore}`, "newData.parent().child('who').child(auth.uid).exists()"),
+  },
+  who: {
+    $uid: {
+      '.read': own,
+      '.write': `${own} && !data.exists() && newData.exists()`,
+      '.validate': and(
+        'newData.isString()',
+        'newData.val().matches(/^[A-HJ-NP-Z]{4}$/)',
+        `${itsMatch}.child('meta').child('state').val() == 'live'`,
+        `${itsMatch}.child('players').child(auth.uid).child('slot').val() >= 0`,
+        `newData.parent().parent().child('played').val() == ${oneMore}`,
+      ),
+    },
+  },
+  online: {
+    '.read': 'auth != null',
+    $id: { '.write': ownPage, '.validate': and('$id.matches(/^[-_A-Za-z0-9]{20}$/)', 'newData.val() == now', `${pageSays('phones')}.val() == auth.uid`) },
+  },
+  phones: {
+    $id: { '.write': ownPage, '.validate': and('newData.val() == auth.uid', `${pageSays('online')}.exists()`) },
+  },
+  ...closed,
+};
+
 /** Nobody downloads the whole list at once. */
 const PAGE_MAX = 30;
 
@@ -465,6 +503,8 @@ export const RULES = {
         },
       },
     },
+
+    crowd: crowdRules,
 
     clips: {
       open: { '.read': true },

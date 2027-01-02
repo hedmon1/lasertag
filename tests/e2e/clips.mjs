@@ -237,14 +237,14 @@ export async function clipMatch(A, B, { app, check, say, startMatch }) {
   await A.getByTestId('scoreboard').waitFor({ timeout: 10000 });
   await ready(A);
   const second = (await A.getByTestId('clip').innerText()).replace(/\s+/g, ' ');
-  check(/Final kill/i.test(second) && /Grenade, \d+ m/.test(second) && /Kills \(2\)/i.test(second), `The grenade kill gets its own clip, and the first is still there ("${second}")`);
-  await A.getByRole('button', { name: /Kills/ }).click();
+  check(/Final kill/i.test(second) && /Grenade, \d+ m/.test(second) && /Replays \(2\)/i.test(second), `The grenade kill gets its own clip, and the first is still there ("${second}")`);
+  await A.getByRole('button', { name: /Replays/ }).click();
   await A.locator('.clip-row button').nth(1).click();
   const old = await playing(A, 'dialog video');
   check(!!old, 'The clip from the first round still plays');
   const sheet = (page) => ({ 'the clip*': page.locator('dialog .clip-screen'), Save: page.locator('dialog').getByRole('button', { name: 'Save' }), Download: page.locator('dialog').getByRole('link', { name: 'Download' }), Sticker: page.locator('dialog').getByRole('button', { name: 'Sticker' }), Caption: page.locator('dialog').getByRole('button', { name: 'Caption' }), Challenge: page.locator('dialog').getByRole('button', { name: 'Challenge' }), Close: page.getByRole('button', { name: 'Close' }), 'the other clip': page.locator('.clip-row button').first() });
   const tight = await misfits(A, 'kills', sheet(A));
-  check(tight.length === 0, tight.length ? `Your kills doesn't fit:\n         ${tight.join('\n         ')}` : 'Your kills fits every screen, with Save, Download, Sticker and the other kills');
+  check(tight.length === 0, tight.length ? `Your replays doesn't fit:\n         ${tight.join('\n         ')}` : 'Your replays fits every screen, with Save, Download, Sticker and the other kills');
   await A.locator('.clip-row button').first().click();
   const [again] = await Promise.all([A.waitForEvent('download', { timeout: 8000 }), A.locator('dialog').getByRole('link', { name: 'Download' }).click()]);
   await again.saveAs(join(out, 'grenade-kill.mp4'));
@@ -261,6 +261,6 @@ export async function clipMatch(A, B, { app, check, say, startMatch }) {
   check(png2.suggestedFilename() === 'laser-tag-sticker.png', `Without a share sheet, Save downloads ${png2.suggestedFilename()}`);
   await A.getByRole('button', { name: 'Close' }).last().click();
   await A.locator('.sticker-view').waitFor({ state: 'detached', timeout: 3000 });
-  check(await A.locator('.clip-view').isVisible(), 'Closing it goes back to your kills');
+  check(await A.locator('.clip-view').isVisible(), 'Closing it goes back to your replays');
   return code;
 }

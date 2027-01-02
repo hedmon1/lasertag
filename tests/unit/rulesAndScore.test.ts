@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { RULES_FOR, canRespawn, freshLife, isProtected, lifeAfterHit, respawnAt, shotDamage } from '../../src/game/rules.ts';
+import { DEFAULT_RULES, RULES_FOR, canRespawn, freshLife, isProtected, lifeAfterHit, respawnAt, shotDamage } from '../../src/game/rules.ts';
 import { gun } from '../../src/game/guns.ts';
 import { killFeed, scoreboard, type ShotRecord } from '../../src/game/score.ts';
 
 describe('life and rules', () => {
   const R = RULES_FOR.match;
+  it('starts a game as a match where you come back after 3 seconds', () => {
+    expect(DEFAULT_RULES).toBe(R);
+    expect(R.respawnMs).toBe(3000);
+  });
+
   it('takes four 25-damage hits to go down', () => {
     let l = freshLife(R);
     for (let i = 1; i <= 3; i++) {
@@ -25,12 +30,12 @@ describe('life and rules', () => {
 
   it('respawns only after the timer, then protects briefly', () => {
     const dead = { ...freshLife(R), hp: 0, alive: false, diedAt: 10_000 };
-    expect(respawnAt(dead, R)).toBe(18_000);
-    expect(canRespawn(dead, R, 17_999)).toBe(false);
-    expect(canRespawn(dead, R, 18_000)).toBe(true);
-    const back = { ...freshLife(R), spawnAt: 18_000 };
-    expect(isProtected(back, R, 19_000)).toBe(true);
-    expect(isProtected(back, R, 20_001)).toBe(false);
+    expect(respawnAt(dead, R)).toBe(13_000);
+    expect(canRespawn(dead, R, 12_999)).toBe(false);
+    expect(canRespawn(dead, R, 13_000)).toBe(true);
+    const back = { ...freshLife(R), spawnAt: 13_000 };
+    expect(isProtected(back, R, 14_000)).toBe(true);
+    expect(isProtected(back, R, 15_001)).toBe(false);
     expect(isProtected(freshLife(R), R, 0)).toBe(false);
   });
 

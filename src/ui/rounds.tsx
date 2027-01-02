@@ -15,7 +15,7 @@ import { Killcam } from './Killcam.tsx';
 import { sfx, unlockAudio } from './sound.ts';
 
 export interface Rounds {
-  /** False in Nonstop and Quick Draw: then nothing here matters. */
+  /** False in a match and Quick Draw: then nothing here matters. */
   on: boolean;
   /** The round being played, or the one that just ended. */
   n: number;

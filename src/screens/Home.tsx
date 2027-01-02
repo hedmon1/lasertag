@@ -9,6 +9,7 @@ import { BRAND } from '../ui/brand.ts';
 import { useNewGame } from '../ui/useNewGame.ts';
 import { AttractScene, ControlDeck } from '../ui/Arcade.tsx';
 import { GunTile } from '../ui/GunTile.tsx';
+import { PlayerCount } from '../ui/PlayerCount.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { StarringNotice } from '../ui/Starring.tsx';
 import { IN_APP, webPage } from '../native.ts';
@@ -77,6 +78,7 @@ export function Home() {
       </section>
 
       <section className="play">
+        <PlayerCount uid={uid} />
         <label>
           <span className="label">
             Your name
@@ -137,9 +139,9 @@ export function Home() {
           <ol className="steps">
             <li><span className="step-icon"><Users /></span>One player creates a game. The other joins with its 4-letter code.</li>
             <li><span className="step-icon"><Footprints /></span>Spread out. Hold your phone like a blaster, with the camera facing away from you.</li>
-            <li><span className="step-icon"><Crosshair /></span>Put the crosshair on the other player and press Fire. The AI checks that the crosshair is on a person. Enough hits and you win the round: four with the pistol, two with the shotgun. Press Flash with them anywhere in view to white out their screen for a few seconds.</li>
-            <li><span className="step-icon"><Clapperboard /></span>The replay plays right after a kill. Save it, or tap Continue. After a 10 second break, or when you both tap Continue, the next round starts. First to 5 rounds wins.</li>
-            <li><span className="step-icon"><Timer /></span>The host can pick another game in the lobby. Nonstop has no breaks: you come back after a few seconds. In Quick Draw you walk ten steps back to back and turn at the horn, and one hit wins the round.</li>
+            <li><span className="step-icon"><Crosshair /></span>Put the crosshair on the other player and press Fire. The AI checks that the crosshair is on a person. Enough hits and they're out: four with the pistol, two with the shotgun. Press Flash with them anywhere in view to white out their screen for a few seconds.</li>
+            <li><span className="step-icon"><Clapperboard /></span>After 3 seconds you're back in. First to 10 kills wins, or whoever has the most after 10 minutes. The replays of your kills are on the results screen, to save or share.</li>
+            <li><span className="step-icon"><Timer /></span>The host can pick another game in the lobby. In Rounds, every kill ends the round and its replay plays straight away. In Quick Draw you walk ten steps back to back and turn at the horn, and one hit wins the round.</li>
             <li><span className="step-icon"><Eye /></span>Play where only the two of you are in view: anyone under the crosshair counts as a hit.</li>
           </ol>
           <div className="row">

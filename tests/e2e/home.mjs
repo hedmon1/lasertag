@@ -29,8 +29,17 @@ export async function homeMatch(A, B, { app, check, say, out, phones }) {
 
   await db('PUT', 'clips/public', null);
   await openClips(false);
-  say('Before anyone posted');
+  say('How many play');
+  await db('PUT', 'crowd/played', 12480);
+  const crowd = (page, text) => seen(page.getByTestId('crowd').getByText(text, { exact: true }));
   await A.goto(`${app}#/`);
+  check((await crowd(A, '12,480 played')) && (await crowd(A, '1 online')), 'The home page says how many have played, and that one is online');
+  await B.goto(`${app}#/`);
+  check((await crowd(A, '2 online')) && (await crowd(B, '2 online')), 'Bob opens the game, and both see two');
+  await B.goto(new URL('/preview.png', app).href);
+  check(await crowd(A, '1 online'), 'He leaves, and it is one again');
+
+  say('Before anyone posted');
   check(await seen(A.getByTestId('showcase'), 10000), 'There is something under the first screen');
   await A.setViewportSize({ width: 390, height: 664 });
   await button(A, 'Kill replays').click();
@@ -72,7 +81,7 @@ export async function homeMatch(A, B, { app, check, say, out, phones }) {
   await side(A).getByRole('button', { name: 'Upvote, 5' }).click();
   const joining = await join13(A, 'Annie');
   await joining.go();
-  check(await seen(side(A).getByRole('button', { name: 'Upvote, 6' }), 10000), 'Upvoting asks for an account the first time, and then counts');
+  check(await seen(side(A).getByRole('button', { name: 'Upvote, 6' }), 25000), 'Upvoting asks for an account the first time, and then counts');
   check((await side(A).getByRole('button', { name: 'Upvote, 6' }).getAttribute('aria-pressed')) === 'true', 'Her vote is marked');
   await A.reload();
   await button(A, 'Top clips').click();

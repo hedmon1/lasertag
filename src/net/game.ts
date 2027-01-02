@@ -147,7 +147,7 @@ export async function setRules(code: string, rules: Partial<Pick<GameRules, 'res
   await update(gameRef(code, 'meta'), changes);
 }
 
-/** Rounds, Nonstop or Quick Draw. Each starts from its own settings. */
+/** A match, Rounds or Quick Draw. Each starts from its own settings. */
 export async function setMode(code: string, mode: GameMode) {
   await update(gameRef(code, 'meta'), Object.fromEntries(Object.entries(RULES_FOR[mode]).map(([k, v]) => [`rules/${k}`, v])));
 }
@@ -233,7 +233,11 @@ function killRecord(me: string, target: string, shotId: string) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export type HitSender = (req: HitRequest, known: Life, rules: GameRules, gun: GunDoc) => Promise<HitResult>;
+export interface HitSender {
+  send: (req: HitRequest, known: Life, rules: GameRules, gun: GunDoc) => Promise<HitResult>;
+  /** Whether your hits so far have already put them down, before the screen knows it. */
+  finished: (known: Life) => boolean;
+}
 
 /**
  * Sends your hits, in order. Each hit is built on the target's life after your previous one,
@@ -244,11 +248,18 @@ export type HitSender = (req: HitRequest, known: Life, rules: GameRules, gun: Gu
 export function hitSender(code: string, me: string): HitSender {
   let pending: Life | null = null;
   let lastSent = -Infinity;
-  return async (req, known, rules, gun) => {
+  /** Damage of the hits still waiting to be sent. */
+  let waiting = 0;
+  const latest = (known: Life) => (pending && pending.seq >= known.seq ? pending : known);
+  const finished = (known: Life) => latest(known).hp <= waiting;
+  const send: HitSender['send'] = async (req, known, rules, gun) => {
+    const damage = shotDamage(gun, !!req.head);
+    waiting += damage;
     for (let wait = lastSent + gun.cooldownMs + 30 - performance.now(); wait > 0; wait = lastSent + gun.cooldownMs + 30 - performance.now()) {
       await sleep(wait);
     }
-    let life = pending && pending.seq >= known.seq ? pending : known;
+    waiting -= damage;
+    let life = latest(known);
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!life.alive) return { ok: false, reason: 'down' };
       if (life.spawnAt > 0 && serverNow() < life.spawnAt + rules.protectMs) return { ok: false, reason: 'protected' };
@@ -271,6 +282,7 @@ export function hitSender(code: string, me: string): HitSender {
     }
     return { ok: false, reason: life.alive ? 'rejected' : 'down' };
   };
+  return { send, finished };
 }
 
 /**

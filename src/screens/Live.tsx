@@ -121,7 +121,7 @@ export function Live({ code, g, over, onScoreboard }: { code: string; g: GameVie
   }, [rig, myGun, frameZoom, replay]);
 
   // ---------- firing ----------
-  const sendHit = useMemo(() => hitSender(code, uid), [code, uid]);
+  const hits = useMemo(() => hitSender(code, uid), [code, uid]);
 
   /**
    * A kill: the photo for the other player, and what the clip and the sticker need. `them` and
@@ -167,8 +167,8 @@ export function Live({ code, g, over, onScoreboard }: { code: string; g: GameVie
     const target = opponentId ? players.current[opponentId] : undefined;
     if (!opponentId || !target) return;
     // The hit marker is the only feedback, so it only shows for a hit that counts: none for a
-    // player who is down or just respawned.
-    if (!target.life.alive || isProtected(target.life, rules, serverNow())) return;
+    // player who is down (or about to be, from a hit on its way) or just respawned.
+    if (!target.life.alive || hits.finished(target.life) || isProtected(target.life, rules, serverNow())) return;
     setMarker({ key: Date.now(), kill: false, head: o.head });
     replay.hit(res.fireTime, o.head);
     if (rig) replay.look(rig, res);
@@ -177,7 +177,7 @@ export function Live({ code, g, over, onScoreboard }: { code: string; g: GameVie
     buzz(o.head ? [20, 20, 30] : 30);
     const firedBefore = oppLife.current?.fired ?? null;
     const drawMs = drawn ? Math.max(0, res.fireTime - drawn.at) : undefined;
-    const r = await sendHit({ target: opponentId, distanceM: o.distanceM, head: o.head, duel: drawn && { round: drawn.round, drawMs: drawMs! } }, target.life, rules, gunDoc(myGun.id));
+    const r = await hits.send({ target: opponentId, distanceM: o.distanceM, head: o.head, duel: drawn && { round: drawn.round, drawMs: drawMs! } }, target.life, rules, gunDoc(myGun.id));
     if (r.ok && r.kill) {
       setMarker({ key: Date.now(), kill: true, head: o.head });
       sfx.kill();

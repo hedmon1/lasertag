@@ -151,9 +151,9 @@ describe('the list of kills', () => {
     expect(clips.all()[0].state).toBe('none');
   });
 
-  it('is the last ten', () => {
-    for (let i = 0; i < 12; i++) clips.add(kill(`k${i}`, 3000 + i));
-    expect(clips.all()).toHaveLength(10);
-    expect(clips.all()[0].kill.id).toBe('k11');
+  it('is the last twenty, the most a match can give you', () => {
+    for (let i = 0; i < 22; i++) clips.add(kill(`k${i}`, 3000 + i));
+    expect(clips.all()).toHaveLength(20);
+    expect(clips.all()[0].kill.id).toBe('k21');
   });
 });

@@ -1,4 +1,4 @@
-// The normal game, in rounds: a kill ends the round. Then there's a break, for the replay of it
+// A game in rounds: a kill ends the round. Then there's a break, for the replay of it
 // and to get back into position. Both start the next one with full health, at the same moment: once
 // the break is over, or sooner if both are done with it. scripts/build-rules.mjs writes the same
 // into database.rules.json. Pure, unit tested.

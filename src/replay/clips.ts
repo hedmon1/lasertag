@@ -1,4 +1,4 @@
-// Your last ten kills with their clips and stickers, in memory until the page closes, and the ones
+// Your last kills with their clips and stickers, in memory until the page closes, and the ones
 // you saved, which stay on this phone (saved.ts). A clip is made after the match, one at a time, so
 // it never slows the game down. A sticker is made when you open it.
 import { useEffect, useSyncExternalStore } from 'react';
@@ -29,7 +29,8 @@ export interface Clip {
   sticker: { state: 'none' | 'making' | 'failed'; progress: number } | ({ state: 'ready' } & Made);
 }
 
-const KEEP = 10;
+/** As many as the longest match can give you (Kills to win, in the lobby). Each is about 3 MB. */
+const KEEP = 20;
 
 const made = (file: File): Made => ({ file, url: URL.createObjectURL(file) });
 
@@ -102,7 +103,7 @@ class Clips {
     return { kill, final: false, saved: false, caption: kill.captions[0] ?? '', state: 'none', progress: 0, video: null, sticker: { state: 'none', progress: 0 }, ...more };
   }
 
-  /** Newest first, and only the last ten of those that aren't saved. */
+  /** Newest first, and only the last `KEEP` of those that aren't saved. */
   private keep(all: Clip[]) {
     const list = all.sort((a, b) => b.kill.when - a.kill.when), gone = new Set(list.filter((c) => !c.saved).slice(KEEP));
     gone.forEach(forget);

@@ -1,4 +1,4 @@
-// The normal game: rounds, first to 3. Every kill stops both players. Whoever got it sees the
+// Rounds, first to 3. Every kill stops both players. Whoever got it sees the
 // replay at once and can save it, and then both start again together. Both cameras film a person,
 // so either can win a round. At the end a saved kill has to survive closing the page.
 import { join } from 'node:path';
@@ -39,8 +39,9 @@ export async function roundsMatch(A, B, { app, check, say, out }) {
   await B.getByLabel('Your name').fill('Bob');
   await button(B, 'Join').click();
   await A.getByText('Bob').waitFor({ timeout: 10000 });
-  check(await seen(A.getByText('First to 5 rounds')) && await seen(A.getByText('One kill a round, 10 s break')), 'A new game is first to 5 rounds, with a 10 s break');
   await button(A, 'Change game').click();
+  await button(A, 'Rounds').click();
+  check(await seen(B.getByText('First to 5 rounds')) && await seen(B.getByText('One kill a round, 10 s break')), 'Ann picks Rounds: first to 5, with a 10 s break');
   const group = (name) => A.getByRole('group', { name });
   await fits(A, 'settings-rounds', { Close: button(A, 'Close'), Game: group('Game'), Rounds: group('Rounds to win'), Break: group('Break between rounds') });
   await group('Rounds to win').getByRole('button', { name: '3' }).click();
@@ -160,7 +161,7 @@ export async function roundsMatch(A, B, { app, check, say, out }) {
 
   say('Saved replays');
   await A.getByTestId('clip-video').waitFor({ timeout: 60000 });
-  await A.getByRole('button', { name: 'Kills (3)' }).click();
+  await A.getByRole('button', { name: 'Replays (3)' }).click();
   await A.locator('dialog video').waitFor({ timeout: 5000 });
   check(await seen(A.locator('dialog').getByRole('button', { name: 'Save' })), "The last kill isn't saved yet, and can be");
   await A.locator('.clip-row button').nth(2).click();
@@ -168,7 +169,7 @@ export async function roundsMatch(A, B, { app, check, say, out }) {
   await A.reload();
   await A.getByTestId('scoreboard').waitFor({ timeout: 15000 });
   check(await seen(A.getByTestId('clip')), 'It is still there after closing the page');
-  check((await A.getByRole('button', { name: /^Kills/ }).count()) === 0, 'The others are gone');
+  check(await seen(A.getByRole('button', { name: 'Replays (1)' })), 'The others are gone');
   const made = await seen(A.getByTestId('clip-video'), 60000);
   const seconds = made ? await A.getByTestId('clip-video').evaluate((v) => new Promise((r) => (v.duration ? r(v.duration) : v.addEventListener('loadedmetadata', () => r(v.duration))))) : 0;
   check(made && seconds > 6, `Its clip is made from the saved film (${seconds.toFixed(1)} s)`);

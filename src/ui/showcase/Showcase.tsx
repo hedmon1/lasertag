@@ -74,7 +74,7 @@ export function Showcase({ scroller }: { scroller: RefObject<HTMLElement | null>
           key={items.map((i) => i.key).join()}
           scroller={scroller}
           title={title}
-          more={mine.length > 0 && <button className="btn btn-small" onClick={() => sheets.show(mine[0].kill.id)}><Clapperboard />Kills ({mine.length})</button>}
+          more={mine.length > 0 && <button className="btn btn-small" onClick={() => sheets.show(mine[0].kill.id)}><Clapperboard />Replays ({mine.length})</button>}
           signs={items.map((x, i) => (x.kind === 'clip' ? ((i + 1) as Sign) : 'aim'))}
           screen={(i, on) => {
             const x = items[i];
@@ -171,8 +171,10 @@ function Buildings({ scroller, title, more, signs, screen, side }: BuildingsProp
     }
 
     let fitted = { x: 0, y: 0, w: 1, h: 1 };
+    // React takes these away a moment before it stops the effect, so both check.
     const fit = () => {
-      const all = pinned.current!.getBoundingClientRect(), r = room.current!.getBoundingClientRect();
+      if (!pinned.current || !room.current) return;
+      const all = pinned.current.getBoundingClientRect(), r = room.current.getBoundingClientRect();
       fitted = { x: r.left - all.left, y: r.top - all.top, w: r.width, h: r.height };
       stage?.resize(all.width, all.height, fitted, Math.min(2, devicePixelRatio));
     };
@@ -192,10 +194,11 @@ function Buildings({ scroller, title, more, signs, screen, side }: BuildingsProp
     const now = signs.map(() => ({ built: 0, gone: 0, open: 0 }));
     let raf = 0, last = performance.now();
     const frame = (ms: number) => {
+      if (!section.current) return;
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, (ms - last) / 1000), s = ms / 1000;
       last = ms;
-      const pos = (box.scrollTop - section.current!.offsetTop) / box.clientHeight, on = Math.min(n - 1, Math.max(0, Math.round(pos)));
+      const pos = (box.scrollTop - section.current.offsetTop) / box.clientHeight, on = Math.min(n - 1, Math.max(0, Math.round(pos)));
       setAt(on);
       look.x += (aim.x - look.x) * Math.min(1, dt * 5);
       look.y += (aim.y - look.y) * Math.min(1, dt * 5);

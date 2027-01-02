@@ -137,8 +137,6 @@ async function played(personVideo, emptyVideo) {
       await A.getByTestId('fire').dispatchEvent('pointerdown');
       await A.waitForTimeout(550);
     }
-    check(await A.getByTestId('round-won').locator('[data-on]').waitFor({ timeout: 6000 }).then(() => true, () => false), 'The replay plays right after the kill');
-    await A.getByRole('button', { name: 'Scoreboard' }).click();
     await A.getByTestId('scoreboard').waitFor({ timeout: 8000 });
     check(!!(await asked(A, 'KeepAwake.allowSleep')), 'It may turn off again after it');
     await A.getByTestId('clip-video').first().waitFor({ timeout: 45000 });

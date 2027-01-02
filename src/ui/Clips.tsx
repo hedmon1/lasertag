@@ -1,4 +1,4 @@
-// Your kills on the scoreboard: the last one (or the one that won) plays by itself, and the rest
+// Your replays on the scoreboard: the last kill (or the one that won) plays by itself, and the rest
 // open from a button. Each has a video, if this phone could record it, and a sticker. Nothing
 // leaves the phone until you share it.
 import { useEffect, useRef, useState } from 'react';
@@ -97,8 +97,7 @@ export function ClipCard({ round, finalId, fallback }: { round: string; finalId:
         <ShareButton clip={main} />
         {/* One of the two, or it wouldn't fit a small phone. The list has both. */}
         {post && main.state !== 'none' ? <PostButton clip={main} open={post} /> : <StickerButton clip={main} open={stick} />}
-        {/* A video opens the list when it's tapped. A photo doesn't. */}
-        {(all.length > 1 || main.state === 'none') && <button className="btn" onClick={() => show(mainId!)}><Clapperboard />Kills ({all.length})</button>}
+        <button className="btn" onClick={() => show(mainId!)}><Clapperboard />Replays ({all.length})</button>
       </div>
       {sheets}
     </section>
@@ -150,7 +149,7 @@ function KillsSheet({ all, open, pick, sticker, caption, post, covered, onClose 
     if (covered) view.current?.querySelector('video')?.pause();
   }, [covered]);
   return (
-    <Sheet title="Your kills" tone="magenta" icon={<Clapperboard />} onClose={onClose}>
+    <Sheet title="Your replays" tone="magenta" icon={<Clapperboard />} onClose={onClose}>
       <div className="clip-view" ref={view}>
         <div className={screenClass(clip)}><Picture clip={clip} sound /></div>
         <div className="clip-side clip-about">

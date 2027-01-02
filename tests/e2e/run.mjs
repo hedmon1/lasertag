@@ -15,8 +15,11 @@
 //   In another, Ann wins on her first kill: the match lingers a second, the replay of it is made
 //   on her scoreboard, and the saved video is checked with ffprobe (clips.mjs).
 //
-//   Those are Nonstop games. In another they play in rounds, with the replay and the break after
-//   every kill (rounds.mjs), and in another a Quick Draw duel (duel.mjs).
+//   In another they play the match a new game starts as: 3 seconds after each kill Bob is back, and
+//   at the end Ann has the replay of every one (match.mjs).
+//
+//   In another they play in rounds, with the replay and the break after every kill (rounds.mjs), and
+//   in another a Quick Draw duel (duel.mjs).
 //
 //   In another, both film each other, turn their phones mid-match, and one reloads (turn.mjs).
 //
@@ -28,7 +31,7 @@
 //   fourth, Practice and the Range test, with both Fire buttons and how the gun moves (screens.mjs).
 //
 // The games share nothing, so three run at a time (AT_ONCE); each prints its own report. To run only
-// some of them: E2E=screens npm run test:e2e (or main, headshots, clips, rounds, duel, turn, practice, feed, home; commas for several).
+// some of them: E2E=screens npm run test:e2e (or main, headshots, clips, match, rounds, duel, turn, practice, feed, home; commas for several).
 //
 // Run with `npm run test:e2e` (starts the emulators around this script).
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -40,6 +43,7 @@ import { chromium } from 'playwright-core';
 import { makeVideo } from './make-video.mjs';
 import { clipMatch, saveSticker } from './clips.mjs';
 import { duelMatch } from './duel.mjs';
+import { normalMatch } from './match.mjs';
 import { turnMatch } from './turn.mjs';
 import { roundsMatch } from './rounds.mjs';
 import { feedMatch } from './feed.mjs';
@@ -128,10 +132,9 @@ async function pickGun(page, name) {
   await page.getByText('Lobby').waitFor({ timeout: 8000 });
 }
 
-/** The host opens Settings, picks Nonstop with a 5 s respawn, and closes it. */
-async function quickRespawn(page) {
+/** The host picks a 5 s respawn: time to look at everything while someone is down. */
+async function slowRespawn(page) {
   await page.getByRole('button', { name: 'Change game' }).click();
-  await page.getByRole('button', { name: 'Nonstop' }).click();
   await page.getByRole('group', { name: 'Respawn time' }).getByRole('button', { name: '5 s' }).click();
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByText('5 s respawn').waitFor({ timeout: 5000 });
@@ -153,7 +156,7 @@ async function startMatch(A, B, { names: [ann, bob] = ['Ann', 'Bob'], setup } = 
   await A.getByRole('button', { name: 'Create game' }).click();
   await A.waitForURL(/#\/g\/[A-Z]{4}$/, { timeout: 15000 });
   const code = A.url().split('/').pop();
-  await quickRespawn(A);
+  await slowRespawn(A);
   await B.goto(`${APP}#/`);
   await B.getByLabel('Your name').fill(bob);
   await B.getByLabel('Game code').fill(code);
@@ -240,6 +243,7 @@ async function main() {
       ['headshots', headVideo, emptyVideo, headshotMatch],
       ['screens', emptyVideo, emptyVideo, (A, B) => screensMatch(A, B, { app: APP, check, say })],
       ['clips', personVideo, emptyVideo, (A, B) => clipMatch(A, B, { app: APP, check, say, startMatch })],
+      ['match', personVideo, emptyVideo, (A, B) => normalMatch(A, B, { app: APP, check, say, out })],
       ['rounds', personVideo, personVideo, (A, B) => roundsMatch(A, B, { app: APP, check, say, out })],
       ['duel', personVideo, emptyVideo, (A, B) => duelMatch(A, B, { app: APP, check, say, out })],
       ['turn', emptyVideo, emptyVideo, (A, B, phones) => turnMatch(A, B, { app: APP, check, say, out, startMatch, pickGun, saveSticker, phones })],
@@ -274,7 +278,7 @@ async function mainMatch(A, B, { bob }) {
   const code = A.url().split('/').pop();
   step(`Ann created game ${code}`);
   check(await A.getByRole('button', { name: 'Start game' }).isDisabled(), 'Start waits for a second player');
-  await quickRespawn(A);
+  await slowRespawn(A);
 
   await B.goto(`${APP}#/`);
   await B.getByLabel('Your name').fill('Bob');

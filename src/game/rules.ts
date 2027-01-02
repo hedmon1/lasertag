@@ -6,11 +6,12 @@ import { DUEL } from './duel.ts';
 import { ROUNDS } from './rounds.ts';
 
 /**
- * 'rounds' is the normal game: a kill ends the round, then there's a break (rounds.ts). 'match' is
- * Nonstop: whoever is hit comes back while it goes on. 'duel' is Quick Draw (duel.ts). Games from
- * before there were modes have none, and are nonstop.
+ * 'match' is the normal game: whoever is hit comes back while it goes on, and the replays wait for
+ * the scoreboard. In 'rounds' a kill ends the round, then there's a break with its replay
+ * (rounds.ts). 'duel' is Quick Draw (duel.ts). Games from before there were modes have none, and
+ * are a match.
  */
-export type GameMode = 'rounds' | 'match' | 'duel';
+export type GameMode = 'match' | 'rounds' | 'duel';
 
 export interface GameRules {
   mode?: GameMode;
@@ -25,11 +26,11 @@ export interface GameRules {
 
 /** What each kind of game starts from. */
 export const RULES_FOR: Record<GameMode, GameRules> = {
+  match: { mode: 'match', hp: 100, respawnMs: 3000, protectMs: 2000, durationMs: 10 * 60 * 1000, killLimit: 10 },
   rounds: { mode: 'rounds', hp: 100, ...ROUNDS.rules },
-  match: { mode: 'match', hp: 100, respawnMs: 8000, protectMs: 2000, durationMs: 10 * 60 * 1000, killLimit: 10 },
   duel: { mode: 'duel', hp: 100, protectMs: 2000, ...DUEL.rules },
 };
-export const DEFAULT_RULES = RULES_FOR.rounds;
+export const DEFAULT_RULES = RULES_FOR.match;
 
 export const isDuel = (rules: GameRules) => rules.mode === 'duel';
 

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ROUNDS, breakAt, isRounds, nextRoundAt } from '../../src/game/rounds.ts';
-import { DEFAULT_RULES, RULES_FOR, RULE_LIMITS } from '../../src/game/rules.ts';
+import { RULES_FOR, RULE_LIMITS } from '../../src/game/rules.ts';
 
-const seated = ['ann', 'bob'], R = DEFAULT_RULES, down = { diedAt: 100_000 };
+const seated = ['ann', 'bob'], R = RULES_FOR.rounds, down = { diedAt: 100_000 };
 const BREAK = R.respawnMs, COUNT = ROUNDS.countMs;
 
 describe('rounds', () => {
-  it('is the normal game, with a 10 second break', () => {
-    expect(isRounds(DEFAULT_RULES)).toBe(true);
+  it('has a 10 second break', () => {
+    expect(isRounds(R)).toBe(true);
     expect(isRounds(RULES_FOR.match)).toBe(false);
     // Games from before there were modes.
     expect(isRounds({})).toBe(false);

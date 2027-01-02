@@ -264,8 +264,7 @@ export async function screensMatch(A, B, { app, check, say }) {
 
   await button(A, 'Change game').click();
   const setting = (label) => A.getByRole('group', { name: label });
-  // Nonstop has the most on screen. rounds.mjs has the others.
-  await button(A, 'Nonstop').click();
+  // A match has the most on screen. rounds.mjs and duel.mjs have the others.
   await setting('Respawn time').waitFor({ timeout: 5000 });
   await fits(A, 'settings', { Close: button(A, 'Close'), Game: setting('Game'), 'Game length': setting('Game length'), 'Kills to win': setting('Kills to win'), 'Respawn time': setting('Respawn time') });
   await A.keyboard.press('Escape');

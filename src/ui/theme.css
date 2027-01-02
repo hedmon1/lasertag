@@ -274,6 +274,14 @@ p { margin: 0; }
   box-shadow: var(--sh);
 }
 .play, .extras { display: flex; flex-direction: column; gap: 12px; padding-right: 6px; }
+/* How many have played, and how many are here now. */
+.crowd { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 20px; min-height: 20px; margin: 0; font-size: 20px; line-height: 1; color: var(--muted); }
+.crowd span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.crowd svg { width: 16px; height: 16px; color: var(--yellow); }
+.crowd-on { color: var(--lime); }
+.crowd-on i { width: 8px; height: 8px; background: currentColor; animation: blink 1.6s steps(2) infinite; }
+/* A short screen has no room to spare, and none at all once there's an error to read. */
+@media (max-height: 600px) { .crowd { min-height: 18px; margin-bottom: -8px; font-size: 18px; } .play:has(.error) .crowd { display: none; } }
 @media (orientation: landscape) and (min-width: 560px) {
   .page.fit.home { grid-template-areas: 'cab play' 'ext play' 'cue cue'; grid-template-rows: minmax(100px, 1fr) auto auto; row-gap: 14px; }
   .page.fit > .cabinet { grid-area: cab; max-height: none; }
@@ -745,7 +753,7 @@ table.score.duel :is(th, td) { white-space: nowrap; }
 .clip-screen {
   position: relative;
   flex: none;
-  height: clamp(150px, min(100dvh - 392px, (100vw - 200px) * 1.78), 420px);
+  height: clamp(150px, min(100dvh - 392px, (100vw - 222px) * 1.78), 420px);
   aspect-ratio: 9 / 16;
   padding: 0;
   overflow: hidden;
@@ -754,7 +762,7 @@ table.score.duel :is(th, td) { white-space: nowrap; }
   box-shadow: 6px 6px 0 var(--magenta);
 }
 button.clip-screen { appearance: none; cursor: pointer; }
-.clip-screen.photo { aspect-ratio: 1; height: clamp(120px, min(100dvh - 392px, 100vw - 225px), 300px); }
+.clip-screen.photo { aspect-ratio: 1; height: clamp(100px, min(100dvh - 392px, 100vw - 225px), 300px); }
 .clip-screen video, .clip-screen img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .clip-screen:not(.photo) img { opacity: 0.55; }
 .clip-play { position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center; width: 28px; height: 28px; color: var(--ink); background: var(--magenta); border: 3px solid var(--ink); }
@@ -768,7 +776,7 @@ button.clip-screen { appearance: none; cursor: pointer; }
 .clip-side small { display: block; margin-top: 3px; font-size: 19px; color: var(--muted); }
 .clip-side .btn { min-height: 44px; padding-block: 8px; font-size: 10px; white-space: nowrap; }
 @media (orientation: portrait) and (max-height: 600px) { .clip-card { gap: 16px; } .clip-side { gap: 8px; } .clip-side p { font-size: 18px; } }
-@media (orientation: landscape) and (min-width: 560px) { .clip-card .clip-screen { height: clamp(150px, 100dvh - 130px, 460px); } .clip-card .clip-screen.photo { height: clamp(120px, min(100dvh - 140px, 22vw), 320px); } }
+@media (orientation: landscape) and (min-width: 560px) { .clip-card .clip-screen { height: clamp(150px, 100dvh - 130px, 460px); } .clip-card .clip-screen.photo { height: clamp(100px, min(100dvh - 140px, 17vw), 320px); } }
 @media (orientation: landscape) and (min-width: 560px) and (max-height: 480px) { .clip-card .clip-side { gap: 8px; } }
 /* The list: the one you picked, big and with sound, then its buttons and a row of the rest. Upright
    that all goes under the video (beside it on a short phone), sideways beside it. */

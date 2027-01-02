@@ -19,18 +19,18 @@ import { gun as gunById } from '../game/guns.ts';
 
 const LENGTHS = [5, 10, 15, 20];
 const KILL_LIMITS = [5, 10, 15, 20];
-const RESPAWNS = [5, 8, 12];
+const RESPAWNS = [3, 5, 8];
 const DUEL_ROUNDS = [1, 2, 3, 5];
 const ROUNDS_TO_WIN = [3, 5, 7, 10];
 /** Long enough for the whole replay. Continue ends it sooner. */
 const BREAKS = [10, 15, 20];
-const MODES: [GameMode, string][] = [['rounds', 'Match'], ['match', 'Nonstop'], ['duel', 'Quick Draw']];
+const MODES: [GameMode, string][] = [['match', 'Match'], ['rounds', 'Rounds'], ['duel', 'Quick Draw']];
 
 /** The game in two lines, on the button that changes it. */
 function summary({ mode, killLimit, respawnMs, durationMs }: GameRules): [string, string] {
   if (mode === 'duel') return ['Quick Draw', `First to ${killLimit}, one hit wins`];
   if (mode === 'rounds') return [`First to ${killLimit} rounds`, `One kill a round, ${respawnMs / 1000} s break`];
-  return [`${durationMs / 60000} min nonstop`, `${killLimit} kills to win, ${respawnMs / 1000} s respawn`];
+  return [`${durationMs / 60000} min match`, `${killLimit} kills to win, ${respawnMs / 1000} s respawn`];
 }
 
 export function Lobby({ code, g }: { code: string; g: GameView }) {
